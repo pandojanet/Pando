@@ -82,7 +82,8 @@ export interface PluginDraft {
   argument_hint?: string;
   tools?: string[];
   model?: string;
-  account_connectors?: boolean;
+  /** true: every account connected to Claude; "read" (30 Nov): only their tools that read — search, get, list. */
+  account_connectors?: boolean | "read";
   url?: string;
 }
 
@@ -157,11 +158,14 @@ export function buildAgentFile(d: PluginDraft, connectors: readonly string[]): s
     return { refused: `${t} is not a tool a Pando agent may have. Use ${SAFE_BUILTINS.join(", ")}, Pando's tools by name (search_records), or a plugin connector's as <connector>:<tool>.` };
   }
   if (!d.account_connectors && own.length === 0) return { refused: "Name the agent's tools (or set account_connectors for one that reads Gmail and other connected accounts)." };
-  /* One that reads connected accounts keeps what the deny list gave it before: the read tools and every Pando read. */
-  const list = d.account_connectors
+  /* One that reads connected accounts keeps what the deny list gave it before: the read tools and every Pando read.
+     One that only reads them (30 Nov, the Source agent and its Gmail label) keeps exactly the tools it names. */
+  const all = d.account_connectors === true;
+  const list = all
     ? [...new Set([...SAFE_BUILTINS, ...PANDO_TOOL_NAMES.filter((t) => PANDO_TOOLS[t] === "read"), ...own])]
     : [...new Set(own)];
-  const lines = [`disallowedTools: ${NEVER.join(", ")}`, `pando-tools: ${list.join(", ")}`, ...(d.account_connectors ? ["pando-accounts: true"] : [])];
+  const accounts = all ? "true" : d.account_connectors === "read" ? "read" : null;
+  const lines = [`disallowedTools: ${NEVER.join(", ")}`, `pando-tools: ${list.join(", ")}`, ...(accounts ? [`pando-accounts: ${accounts}`] : [])];
   return `---\nname: ${d.name}\ndescription: ${yaml(description)}\n${lines.join("\n")}\nmodel: ${model}\n---\n\n${body}\n`;
 }
 
@@ -393,7 +397,8 @@ function warningsFor(d: PluginDraft, connectors: readonly string[]): string[] {
   if (d.target === "agent") {
     const writes = (d.tools ?? []).filter(isPandoWrite).map(ownToolName);
     if (writes.length) w.push(`This agent can propose changes in Pando (${writes.join(", ")}); each still waits for an admin.`);
-    if (d.account_connectors) w.push("This agent can use every account connected to Claude (Gmail, Calendar and others) and every read tool.");
+    if (d.account_connectors === true) w.push("This agent can use every account connected to Claude (Gmail, Calendar and others) and every read tool.");
+    else if (d.account_connectors === "read") w.push("This agent can read — search and open, never write or send — the accounts connected to Claude (Gmail, Calendar and others).");
     const outside = [...new Set((d.tools ?? []).map((t) => connectorTool(t)?.connector).filter((n): n is string => !!n && connectors.includes(n)))];
     if (outside.length) w.push(`This agent uses the connector${outside.length === 1 ? "" : "s"} ${outside.join(", ")}.`);
   }

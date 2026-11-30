@@ -342,6 +342,13 @@ ok("an agent that reads connected accounts: every read tool and Pando read, the 
     ["Read", "WebFetch", "search_records", "list_sources", "propose_source"].every((t) => mailList.includes(t)) &&
     !mailList.some((t) => ["propose_record_edit", "propose_event", "approve_proposal", "reject_proposal"].includes(t)) &&
     (mail.warnings ?? []).some((w) => /every account connected/.test(w)), mailFile.slice(0, 400));
+/* 30 Nov: an agent that only reads the accounts (the Source agent's Gmail label) — exactly its tools, and "read". */
+const reader = await propose({ ...agentArgs, name: "ci-inbox", tools: ["WebFetch", "record_source_check"], account_connectors: "read" });
+const [readerRow] = await q(sql`select payload from mcp_proposals where id = ${reader.proposal_id ?? "00000000-0000-0000-0000-000000000000"}::uuid`);
+const readerFile = String((readerRow?.payload as { after_text?: string } | undefined)?.after_text ?? "");
+ok("an agent that only reads the accounts: pando-accounts read, exactly the tools it names, and the warning says it never writes",
+  /^pando-accounts: read$/m.test(readerFile) && /^pando-tools: WebFetch, record_source_check$/m.test(readerFile) &&
+    (reader.warnings ?? []).some((w) => /never write or send/.test(w)), readerFile.slice(0, 400));
 
 const edit = await propose({ target: "skill", action: "update", name: "pando-data", description: "The catalogue of Pando's tools, with the new ones.", instructions: "The catalogue, updated with read_plugin and propose_plugin_change." });
 ok("a skill QuitCode made can be changed", !!edit.proposal_id);

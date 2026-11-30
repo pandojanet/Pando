@@ -711,7 +711,7 @@ export function pandoMcpServer(ctx: McpContext): McpServer {
       argument_hint: z.string().max(120).optional().describe("Skill: what to type after its command, e.g. [topic]"),
       tools: z.array(z.string().max(120)).max(60).optional().describe("Agent, each by its own name: Read, Grep, Glob, WebFetch, WebSearch, a Pando tool (search_records), a plugin connector's tool as <connector>:<tool>. Never the long mcp__… name"),
       model: z.enum(["sonnet", "opus", "haiku", "inherit"]).optional().describe("Agent: default sonnet"),
-      account_connectors: z.boolean().optional().describe("Agent: true when it uses accounts connected to Claude (Gmail…); it then also gets those accounts' tools and every Pando read tool, and of Pando's changes only those named in tools"),
+      account_connectors: z.union([z.boolean(), z.literal("read")]).optional().describe("Agent: true when it uses accounts connected to Claude (Gmail…); it then also gets those accounts' tools and every Pando read tool, and of Pando's changes only those named in tools. \"read\" (the Source agent): only those accounts' tools that read — search, get, list — and exactly the tools named"),
       url: z.string().max(300).optional().describe("Connector: the MCP server's https address"),
     },
     readOnly: false,
