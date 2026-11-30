@@ -29,7 +29,9 @@ Admin pieces for Pando MCP — 20 Nov: `Toggle` (`components/admin/kit.tsx`, a r
                        ZIP, Places Text Search for a named school, class, club or
                        place of worship. One caller, `fetch`, no SDK; the cost guard and the cache
                        live here, and no key answers `not_configured` rather
-                       than an empty result.
+                       than an empty result. Since 30 Nov also `findListings` for Pando
+                       MCP's `find_places` (a day's memory, `mcp_places` server-wide ceiling);
+                       `web/lib/place-listing.ts` reads the listing — never a phone or a rating.
 `web/lib/demand.ts` — D1 routing: what Pando says back to which kind of question.
 `web/lib/server/demand-body.ts` — `demandFromBody`: a D1 request body → what may be stored (classified server-side, sensitive ones only with permission). Every route taking a D1 uses it.
 `web/lib/seed-gate.ts` — link-only access: the marker cookie, and which screens

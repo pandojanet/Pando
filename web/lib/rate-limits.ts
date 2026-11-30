@@ -113,7 +113,8 @@ export type RateLimitName =
   | "oauth_register"
   | "mcp_bad_token"
   | "oauth_token"
-  | "mcp_decide";
+  | "mcp_decide"
+  | "mcp_places";
 
 export const LIMITS: Record<RateLimitName, RateLimit> = {
   mcp_bad_token: {
@@ -152,6 +153,14 @@ export const LIMITS: Record<RateLimitName, RateLimit> = {
     max: 3000,
     windowSeconds: 24 * 60 * 60,
     message: "This Claude connection has used its Pando requests for today. Try again tomorrow.",
+  },
+  mcp_places: {
+    /* Google Places listings asked for by Pando MCP's `find_places` (30 Nov), for the WHOLE server (key
+       "server"): Google bills one account however many connections ask. Counted only when Google is asked —
+       an answer from the day's memory is free. 150 a day at Text Search's Enterprise tier is a few dollars. */
+    max: 150,
+    windowSeconds: 24 * 60 * 60,
+    message: "Pando has looked up its Google listings for today. Try again tomorrow.",
   },
   mcp_decide: {
     /* Proposals decided in the chat (24 Nov), per connection: a founder works through a few at a time,

@@ -17,6 +17,8 @@ import {
   type GeocodedPlace,
   type LookupKind,
 } from "@/lib/geo";
+import { LISTING_FIELDS, LISTING_MAX, readListings, type ListingFailure, type PlaceListing } from "@/lib/place-listing";
+import { rateLimitedKey } from "@/lib/server/rate-limit";
 
 /**
  * The **only** place Pando talks to Google Maps (since 4 Nov, speech goes to
@@ -529,4 +531,96 @@ async function writeCache(
         do update set places = excluded.places, fetched_at = now()
     `),
   );
+}
+
+/* ── a place's listing, for Pando MCP (30 Nov) ─────────────────────────────── */
+
+/**
+ * Google's listing of a place — open or closed, address, website, hours — for Pando MCP's `find_places`,
+ * which the plugin's Researcher, Source agent and Fact-checker use to check a place. Same key, same
+ * module, same log rule as the place picker; `lib/place-listing.ts` holds what is read and why (never a
+ * phone, never a rating).
+ *
+ * Its own bounds, because nobody is typing and the caller is an agent that could loop:
+ *
+ * - **A day's ceiling for the whole server** (`mcp_places`, counted only when Google is asked), so a
+ *   scheduled task stuck in a loop costs one day's ceiling, not a month's invoice. It is server-wide on
+ *   purpose: the money is one account's, however many Claude connections ask.
+ * - **A day's memory of every answer**, keyed on the folded query, the place and the limit, never on who
+ *   asked. In memory, not `geocode_cache`: a listing's hours and status are what an agent checks *now*,
+ *   and a month-old copy would answer the one question this exists for with a stale yes.
+ * - **Centred like the picker's establishment search** — on the named town through the same cached
+ *   geocoder (`centreFor`), else the market's box — and a bias, never a filter.
+ */
+const listingMemory = new Map<string, { at: number; value: ListingLookup }>();
+const LISTING_MEMORY_MS = 24 * 60 * 60 * 1000;
+/** Eight seconds: an agent is waiting, not a parent typing. */
+const LISTING_TIMEOUT_MS = 8000;
+
+export type ListingLookup =
+  | { ok: true; places: PlaceListing[]; dropped_as_person: number; cached: boolean }
+  | { ok: false; reason: ListingFailure | "not_configured" | "daily_ceiling" };
+
+export async function findListings(input: { query: string; near?: string; limit?: number; marketId?: string }): Promise<ListingLookup> {
+  const key = process.env.GOOGLE_MAPS_API_KEY?.trim();
+  if (!key) return { ok: false, reason: "not_configured" };
+  const market: Market = marketConfig(input.marketId);
+  const marketId = (input.marketId ?? DEFAULT_MARKET_ID).toLowerCase();
+  const folded = input.query.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase().slice(0, 120);
+  const nearFolded = cacheKey(input.near ?? "");
+  const limit = Math.max(1, Math.min(input.limit ?? 5, LISTING_MAX));
+  const memoKey = `${marketId}|${nearFolded}|${limit}|${folded}`;
+  const hit = listingMemory.get(memoKey);
+  if (hit && Date.now() - hit.at < LISTING_MEMORY_MS && hit.value.ok) return { ...hit.value, cached: true };
+
+  if (rateLimitedKey("server", "mcp_places")) return { ok: false, reason: "daily_ceiling" };
+  const centre = nearFolded ? await centreFor(key, marketId, market, nearFolded) : null;
+
+  let body: unknown;
+  try {
+    const base = process.env.GOOGLE_PLACES_API_BASE?.trim() || "https://places.googleapis.com";
+    const res = await fetch(`${base}/v1/places:searchText`, {
+      method: "POST",
+      cache: "no-store",
+      signal: AbortSignal.timeout(LISTING_TIMEOUT_MS),
+      headers: { "content-type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": LISTING_FIELDS },
+      body: JSON.stringify({
+        textQuery: folded,
+        maxResultCount: limit,
+        languageCode: "en",
+        locationBias: centre
+          ? { circle: { center: { latitude: centre.lat, longitude: centre.lng }, radius: NEAR_RADIUS_M } }
+          : { rectangle: { low: { latitude: market.sw.lat, longitude: market.sw.lng }, high: { latitude: market.ne.lat, longitude: market.ne.lng } } },
+      }),
+    });
+    if (!res.ok) {
+      console.warn("[geocode] http", { api: "listing", status: res.status });
+      if (res.status === 403 || res.status === 401) return { ok: false, reason: "denied" };
+      if (res.status === 429) return { ok: false, reason: "over_limit" };
+      if (res.status === 400) return { ok: false, reason: "bad_request" };
+      return { ok: false, reason: "unavailable" };
+    }
+    body = await res.json();
+  } catch {
+    console.warn("[geocode] unreachable", { api: "listing", timeout_ms: LISTING_TIMEOUT_MS });
+    return { ok: false, reason: "unavailable" };
+  }
+
+  const outcome = readListings(body, {
+    limit,
+    isPerson: (name) => {
+      const verdict = looksLikePerson(name);
+      return verdict.person && verdict.strong;
+    },
+  });
+  if (!outcome.ok) {
+    console.warn("[geocode] refused", { kind: "listing", reason: outcome.reason });
+    return outcome;
+  }
+  const value: ListingLookup = { ...outcome, cached: false };
+  if (listingMemory.size > 2000) listingMemory.clear();
+  listingMemory.set(memoKey, { at: Date.now(), value });
+  /* Counts and enums only (invariant 7). */
+  console.info("[geocode] listing", { found: outcome.places.length, dropped: outcome.dropped_as_person, centred: centre !== null });
+  return value;
 }

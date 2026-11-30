@@ -32,6 +32,8 @@ export const PANDO_TOOLS = {
   contributor_load: "read",
   /* 27 Nov: Twilio's record of the messages, beside Pando's log. */
   messages_summary: "read",
+  /* 30 Nov: Google's listing of a place — open or closed, website, hours — for the agents that check one. */
+  find_places: "read",
   propose_record_edit: "write",
   propose_new_record: "write",
   propose_fact_check: "write",

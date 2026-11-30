@@ -125,7 +125,7 @@ ok("the server is named Pando, with its site and the Pando mark as icons",
   JSON.stringify(info));
 const list = (await (await post({ jsonrpc: "2.0", id: ++id, method: "tools/list" })).json()) as { result: { tools: Array<{ name: string; annotations?: Record<string, unknown> }> } };
 const tools = list.result.tools;
-ok("31 tools, each with a title and read/destructive hints (26-27 Nov: + contributor_load, set_budget, remove_digest_candidate, messages_summary)", tools.length === 31 && tools.every((t) => typeof t.annotations?.title === "string" && typeof t.annotations?.readOnlyHint === "boolean"), String(tools.length));
+ok("32 tools, each with a title and read/destructive hints (26-30 Nov: + contributor_load, set_budget, remove_digest_candidate, messages_summary, find_places)", tools.length === 32 && tools.every((t) => typeof t.annotations?.title === "string" && typeof t.annotations?.readOnlyHint === "boolean"), String(tools.length));
 /* 24 Nov: a proposal is decided in the chat, so Claude must ask the person before each such call. */
 ok("approve_proposal and reject_proposal exist, destructive and not read-only; nothing commits a skill",
   ["approve_proposal", "reject_proposal"].every((n) => tools.some((t) => t.name === n && t.annotations?.destructiveHint === true && t.annotations?.readOnlyHint === false)) &&
@@ -634,6 +634,51 @@ ok("a statement's own error is not run again", refused && tries === 1, String(tr
     if (saved.sid === undefined) delete process.env.TWILIO_ACCOUNT_SID;
     if (saved.token === undefined) delete process.env.TWILIO_AUTH_TOKEN;
     if (saved.base === undefined) delete process.env.TWILIO_API_BASE;
+  }
+}
+
+{
+  /* 30 Nov: Google's listing of a place, through a stand-in for Places on 127.0.0.1. Google's answer carries
+     a phone, a rating and a review, which must not get out; a person-named listing is left out. */
+  const http = await import("node:http");
+  const seen: Array<{ mask: string; body: string }> = [];
+  const stub = http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", () => {
+      seen.push({ mask: String(req.headers["x-goog-fieldmask"] ?? ""), body });
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ places: [
+        { displayName: { text: "Kidspace Children's Museum" }, formattedAddress: "480 N Arroyo Blvd, Pasadena, CA 91103, USA", businessStatus: "OPERATIONAL",
+          websiteUri: "https://kidspacemuseum.org/?utm_source=google", nationalPhoneNumber: "(626) 555-0142", rating: 4.7, reviews: [{ text: { text: "We loved it" } }] },
+        { displayName: { text: "Ms. Diane Smith" }, formattedAddress: "Altadena, CA" },
+      ] }));
+    });
+  });
+  await new Promise<void>((r) => stub.listen(0, "127.0.0.1", () => r()));
+  const port = (stub.address() as { port: number }).port;
+  const saved = { key: process.env.GOOGLE_MAPS_API_KEY, base: process.env.GOOGLE_PLACES_API_BASE };
+  try {
+    delete process.env.GOOGLE_MAPS_API_KEY;
+    const off = await call("find_places", { query: "kidspace" });
+    ok("find_places without a Google key says so", off.error === null && JSON.parse(off.text || "{}").configured === false, off.error ?? off.text);
+    process.env.GOOGLE_MAPS_API_KEY = "ci-key";
+    process.env.GOOGLE_PLACES_API_BASE = `http://127.0.0.1:${port}`;
+    const r = await call("find_places", { query: "Kidspace children's museum", limit: 3 });
+    const s = JSON.parse(r.text || "{}");
+    ok("find_places: name, address, open, website without tracking — said to be Google's, not a parent's",
+      r.error === null && s.places?.length === 1 && s.places[0].status === "open" && s.places[0].website === "https://kidspacemuseum.org/" && /not a parent/.test(s.source) && s.left_out_named_like_a_person === 1,
+      r.error ?? r.text.slice(0, 300));
+    ok("no phone, rating, review or person-named listing gets out", !/555-0142|4.7|loved it|Diane/.test(r.text), r.text.slice(0, 300));
+    ok("Google was asked for no phone and no rating", seen.length === 1 && !/Phone|rating|reviews/.test(seen[0].mask) && JSON.parse(seen[0].body).maxResultCount === 3, JSON.stringify(seen));
+    const again = await call("find_places", { query: "Kidspace children's museum", limit: 3 });
+    ok("asked again the same day, it answers from memory without asking Google", JSON.parse(again.text || "{}").from_memory === true && seen.length === 1);
+    const cd = await call("find_places", { query: "call 626-555-0142" });
+    ok("a search with contact details is refused", /never contact details/.test(cd.text + (cd.error ?? "")) && seen.length === 1, cd.text);
+  } finally {
+    stub.close();
+    if (saved.key === undefined) delete process.env.GOOGLE_MAPS_API_KEY; else process.env.GOOGLE_MAPS_API_KEY = saved.key;
+    if (saved.base === undefined) delete process.env.GOOGLE_PLACES_API_BASE; else process.env.GOOGLE_PLACES_API_BASE = saved.base;
   }
 }
 

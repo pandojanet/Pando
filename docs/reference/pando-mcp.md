@@ -203,6 +203,7 @@ shown to a parent).
 | `set_budget` | **decide** the monthly SMS and/or AI budget, on the person's own figure in the chat; the half not named stays, null removes one (`budget.set`, audited as set in chat) | — |
 | `contributor_load` | requests, replies, PASSes and thank-yous in a window; who cannot be asked today and why (ceiling, 48-hour gap, governor); opt-outs after a request — counts only, the send layer's own rules | daily report: contributor pings / replies / fatigue |
 | `messages_summary` | Twilio's own record of the messages for a period (≤31 days; Twilio's UTC dates, counted on Pasadena days): outbound by status and channel, delivery rate, segments, price, error codes with title and docs, per day and per template — and **where Twilio and `message_log` disagree** (Twilio final, Pando holding no or another status), found also by fetching each of Pando's unsettled messages by SID; outbound Pando did not send. GET requests on the send layer's keys; counts and SIDs only, never a number or text (`lib/messages-summary.ts`, `lib/server/mcp/messages.ts`) | — |
+| `find_places` | Google Places listings for a place or a kind of place near a town (≤10): name, address, kind, open / closed for now / closed for good, the place's own website (tracking off), its Maps page, weekly hours — never a phone, a rating or a review; a person-named listing left out and counted; said to be Google's public listing, not a parent's. A day's memory per query; `mcp_places` caps Google calls for the whole server | — |
 | `costs_summary` | Twilio's billed usage (UTC days); AI spend from PostHog (Pasadena days); useful answers and the cost per one; for a period inside one month, each monthly budget (SMS, AI — said in the chat, kept by `set_budget` in `app_settings.monthly_budget`) beside its spend: left, share used, over, the pace for the month; the budget shows even when that half's spend is not configured | `log_cost_event` (read side) |
 
 **Not here, on purpose:** `add_watch`, `cancel_watch`, `request_network_check`, `record_outcome`.
@@ -268,6 +269,7 @@ Approving or rejecting a proposal, and committing a change to the plugin, happen
 | --- | --- | --- |
 | `mcp` | 120 requests a minute | connection (one admin in one Claude) |
 | `mcp_day` | 3,000 requests a day | connection |
+| `mcp_places` | 150 Google Places calls a day (`find_places`; an answer from the day's memory is free) | the whole server |
 | `oauth` | 120 requests a minute | address |
 | `oauth_token` | 30 token requests a minute | client (every Claude arrives from Anthropic's range) |
 | `oauth_register` | 30 registrations an hour | address |

@@ -39,6 +39,8 @@ import { BUDGET_KEY, BUDGET_MAX_USD, budgetAmount, budgetStatus, readBudget } fr
 import { CARRIER_ERRORS } from "@/lib/delivery";
 import { TERMINAL as MESSAGE_TERMINAL, summarizeMessages, type PandoLogRow } from "@/lib/messages-summary";
 import { twilioMessages } from "@/lib/server/mcp/messages";
+import { findListings } from "@/lib/server/geocode";
+import { LISTING_MAX, LISTING_SOURCE } from "@/lib/place-listing";
 import { contributorLoad } from "@/lib/server/repo/mcp-contributors";
 import { dailyActivity, getRecord, impactTotals, parentsTotals, questionsTotals, recordsTotals, searchRecords, unansweredQuestions, whatWentWrong } from "@/lib/server/repo/mcp-read";
 import { SOURCE_CHECKS, SOURCE_KINDS, SOURCE_ROLES, SOURCE_STATUSES, getSource, listSources, recordSourceCheck, sourceNamed } from "@/lib/server/repo/mcp-sources";
@@ -772,6 +774,37 @@ export function pandoMcpServer(ctx: McpContext): McpServer {
       ...(read.error ? { error: read.error } : {}),
       ...(logged.persisted ? {} : { pando_log: "not read" }),
       ...summarizeMessages({ twilio: inPeriod, pando, titles, day }),
+    } as unknown as Json;
+  });
+
+  /* 30 Nov: Google's listing of a place, for the agents that check one — on the key the profile's place picker
+     already uses. Never a phone or a rating (lib/place-listing.ts); a day's ceiling for the whole server. */
+  tool("find_places", {
+    title: "Find a place on Google",
+    description: "Google Places listings for a place or a kind of place, e.g. \"Kidspace Children's Museum\" or \"toddler gym\" near a town in Pando's area: each listing's name, address, kind, whether it is open, closed for now or closed for good, its own website, its Google Maps page and weekly hours. Use it to check that a place exists and is still open, find its website to confirm facts on, or its hours. A listing is Google's public information, never a parent's recommendation: say so wherever it is used, and confirm a fact on the place's own page before proposing it. No phone numbers, ratings or reviews. A listing named like a person is left out and counted. Answers from a day's memory when asked again; a daily ceiling for all of Pando.",
+    input: {
+      query: z.string().trim().min(2).max(120).describe("A place's name, or a kind of place, in plain words"),
+      near: z.string().trim().max(60).optional().describe("A town or neighborhood to search around, e.g. Altadena; default: Pando's whole area"),
+      limit: z.number().int().min(1).max(LISTING_MAX).default(5),
+    },
+    readOnly: true,
+    /* It waits on Google: never inside a transaction holding a connection. */
+    outside: true,
+  }, async ({ query, near, limit }) => {
+    if (hasContactDetail(query) || (near && hasContactDetail(near))) return "A search is a place's name or kind, never contact details.";
+    const r = await findListings({ query, near, limit });
+    if (!r.ok) {
+      if (r.reason === "not_configured") return { configured: false };
+      if (r.reason === "daily_ceiling") return "Pando has used its Google listings for today. Try again tomorrow, or check the place's own page.";
+      return `Google did not answer (${r.reason}). Check the place's own page instead.`;
+    }
+    return {
+      source: LISTING_SOURCE,
+      query,
+      ...(near ? { near } : {}),
+      places: r.places,
+      ...(r.dropped_as_person ? { left_out_named_like_a_person: r.dropped_as_person } : {}),
+      ...(r.cached ? { from_memory: true } : {}),
     } as unknown as Json;
   });
 
