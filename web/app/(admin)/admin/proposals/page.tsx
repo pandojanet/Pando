@@ -186,7 +186,7 @@ function PluginChange({ c }: { c: Record<string, unknown> }) {
           {w}
         </p>
       ))}
-      <div className="max-h-[28rem] overflow-auto rounded-xl border border-bark bg-paper py-2 font-mono text-[12.5px] leading-relaxed" role="group" aria-label="The change, line by line">
+      <div className="relative max-h-[28rem] overflow-auto rounded-xl border border-bark bg-paper py-2 font-mono text-[12.5px] leading-relaxed" role="group" aria-label="The change, line by line">
         {lines.map((l, k) =>
           l.op === "skip" ? (
             <div key={k} className="px-3.5 py-0.5 text-muted">{`… ${l.count} unchanged line${l.count === 1 ? "" : "s"}`}</div>
