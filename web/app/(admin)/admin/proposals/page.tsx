@@ -147,7 +147,11 @@ function Changes({ p }: { p: ProposalRowAdmin }) {
         <Fact label="When">{String(c.when_text ?? "")}</Fact>
         {typeof c.place === "string" && <Fact label="Place">{c.place}</Fact>}
         {(typeof c.age_min === "number" || typeof c.age_max === "number") && <Fact label="Ages">{`${c.age_min ?? 0}–${c.age_max ?? 18}`}</Fact>}
+        {/* 2 Dec: the price the agent found, as /admin/digests shows it — "not listed" when the page states none. */}
+        <Fact label="Price">{typeof c.price === "string" && c.price.trim() ? c.price : "not listed"}</Fact>
+        {c.popular === true && <Fact label="Popular">{typeof c.popular_why === "string" && c.popular_why.trim() ? c.popular_why : "yes"}</Fact>}
         {typeof c.summary === "string" && <Fact label="Summary">{c.summary}</Fact>}
+        {typeof c.about === "string" && c.about.trim() && <Fact label="About">{c.about}</Fact>}
       </div>
     );
   if (p.kind === "source")
@@ -340,6 +344,9 @@ function CandidateRow({ c, busy, onTakeOut }: { c: DigestCandidateAdmin; busy: b
         <Fact label="When">{c.when_text}</Fact>
         {c.place && <Fact label="Place">{c.place}</Fact>}
         {c.ages && <Fact label="Ages">{c.ages}</Fact>}
+        <Fact label="Price">{c.price ?? "not listed"}</Fact>
+        {c.popular && <Fact label="Popular">{c.popular_why ?? "yes"}</Fact>}
+        {c.about && <Fact label="About">{c.about}</Fact>}
         <Fact label="Source">
           <TextLink href={c.url} external>
             {c.url}

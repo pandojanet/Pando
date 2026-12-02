@@ -1372,6 +1372,11 @@ export interface DigestCandidateAdmin {
   when_text: string;
   place: string | null;
   ages: string | null;
+  /** 2 Dec (0081): every price as its page states it, or null when it states none. */
+  price: string | null;
+  popular: boolean;
+  popular_why: string | null;
+  about: string | null;
   url: string;
   added_by: string;
   created_at: string;

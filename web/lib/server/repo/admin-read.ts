@@ -2642,7 +2642,7 @@ async function proposalRows(db: Db, params: Record<string, unknown>): Promise<Ad
     const [has] = await rows(db, sql`select to_regclass('public.digest_candidates') is not null as ok`);
     if (has?.ok !== true) return { configured: true, rows: [], candidates: [] };
     const live = await rows(db, sql`
-      select id, kind, title, when_text, place, age_min, age_max, url, added_by, created_at
+      select id, kind, title, when_text, place, age_min, age_max, price, popular, popular_why, about, url, added_by, created_at
         from digest_candidates
        where removed_at is null
          and coalesce(ends_on, starts_on, (now() at time zone ${marketConfig(DEFAULT_MARKET_ID).timeZone}::text)::date) >= (now() at time zone ${marketConfig(DEFAULT_MARKET_ID).timeZone}::text)::date
@@ -2660,6 +2660,10 @@ async function proposalRows(db: Db, params: Record<string, unknown>): Promise<Ad
         when_text: String(r.when_text),
         place: r.place ? String(r.place) : null,
         ages: r.age_min === null && r.age_max === null ? null : `${r.age_min ?? 0}–${r.age_max ?? 18}`,
+        price: r.price ? String(r.price) : null,
+        popular: r.popular === true,
+        popular_why: r.popular_why ? String(r.popular_why) : null,
+        about: r.about ? String(r.about) : null,
         url: String(r.url),
         added_by: String(r.added_by),
         created_at: new Date(String(r.created_at)).toISOString(),
