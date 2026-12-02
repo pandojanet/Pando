@@ -112,6 +112,8 @@ Admin pieces for Pando MCP — 20 Nov: `Toggle` (`components/admin/kit.tsx`, a r
                        `ChannelMetadata`). Pure; `test:rich` pins it. Used through
                        `startTyping` / `resumeTyping` in `lib/server/sms.ts`, which
                        makes the Twilio request; every `sendSms` stops the dots.
+`web/lib/server/welcome.ts` — `welcomeOnce`: the opt-in welcome (`welcomeSms`), once per person,
+                       read from `message_log`; called by a first text and a web join (2 Dec).
 `web/lib/server/repo/retry.ts` — M13.4. Which failed messages are worth sending
                        again, and rebuilding the three that can be.
 `web/app/(admin)/admin/blasts/page.tsx` — M14.3. The Ask, its pool before it
