@@ -25,13 +25,28 @@ import { diffLines } from "@/lib/admin/line-diff";
  * the plugin without QuitCode).
  */
 
-type View = "proposed" | "decided" | "candidates";
+/**
+ * The page in areas (2 Dec, the developer: *"clearly separate changes to agents from the digest — in
+ * separate tabs, so I can choose rather than have it all in one place"*): what a proposal is about
+ * decides its tab, and each tab counts what waits in it. The digest tab holds both halves of the digest:
+ * the events proposed and the events already in it (Take out). Decided keeps every kind, newest first.
+ */
+type Area = "digest" | "records" | "sources" | "plugin";
+type View = Area | "decided";
+const AREAS: Record<Area, ReadonlyArray<ProposalRowAdmin["kind"]>> = {
+  digest: ["event"],
+  records: ["record_edit", "new_record", "fact_check"],
+  sources: ["source"],
+  plugin: ["plugin"],
+};
+const AREA_ORDER: readonly Area[] = ["digest", "records", "sources", "plugin"];
+const AREA_LABEL: Record<Area, string> = { digest: "Digest", records: "Records", sources: "Sources & partners", plugin: "Plugin: agents & skills" };
 
 const GROUPS: Array<{ kind: ProposalRowAdmin["kind"]; title: string }> = [
   { kind: "record_edit", title: "Edits" },
   { kind: "new_record", title: "New records" },
   { kind: "fact_check", title: "Fact checks" },
-  { kind: "event", title: "Digest events" },
+  { kind: "event", title: "Proposed events" },
   { kind: "source", title: "Sources & partners" },
   { kind: "plugin", title: "Plugin: skills, agents, connectors" },
 ];
@@ -364,15 +379,24 @@ function CandidateRow({ c, busy, onTakeOut }: { c: DigestCandidateAdmin; busy: b
 }
 
 export default function ProposalsPage() {
-  const [view, setView] = useState<View>("proposed");
-  const { rows, configured, loading, error, demo, setDemo, reload } = useAdminRows("proposals", { status: view });
+  /* null until the waiting rows say which area has something; then the admin's own choice. */
+  const [picked, setPicked] = useState<View | null>(null);
+  const waiting = useAdminRows("proposals", { status: "proposed" });
+  const list = waiting.rows?.rows ?? [];
+  const inArea = (a: Area) => list.filter((p) => AREAS[a].includes(p.kind));
+  /* The first area with something waiting, the digest when nothing is. */
+  const view: View = picked ?? (waiting.rows ? (AREA_ORDER.find((a) => inArea(a).length > 0) ?? "digest") : "digest");
+  const decided = useAdminRows("proposals", { status: "decided" }, view === "decided");
+  const ahead = useAdminRows("proposals", { status: "candidates" }, view === "digest");
+  const { configured, error, demo, setDemo } = waiting;
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [bulk, setBulk] = useState(false);
-  const list = rows?.rows ?? [];
-  const candidates = rows?.candidates ?? [];
-  const counts = rows?.counts;
+  const candidates = ahead.rows?.candidates ?? [];
+  const reload = async () => {
+    await Promise.all([waiting.reload(), view === "decided" ? decided.reload() : null, view === "digest" ? ahead.reload() : null]);
+  };
 
   async function run(work: () => Promise<string>) {
     setBusy(true);
@@ -418,42 +442,68 @@ export default function ProposalsPage() {
       return `Applied ${done} fact check${done === 1 ? "" : "s"}`;
     });
 
-  /* A tab's rows are the tab's: while another tab's answer is still on screen, it is loading. */
-  const stale = rows ? (view === "candidates") !== (rows.candidates !== undefined) : true;
+  /* One card per kind, in GROUPS' order — the queue oldest first inside each. */
+  const groups = (kinds: ReadonlyArray<ProposalRowAdmin["kind"]>) =>
+    GROUPS.filter((g) => kinds.includes(g.kind)).map((g) => {
+      const items = list.filter((p) => p.kind === g.kind);
+      if (items.length === 0) return null;
+      const batch = g.kind === "fact_check" && confirmedChecks.length > 1;
+      return (
+        <Card
+          key={g.kind}
+          title={`${g.title} · ${items.length}`}
+          right={
+            batch ? (
+              bulk ? (
+                <div className="flex items-center gap-2">
+                  <Button tone="primary" disabled={busy} onClick={applyConfirmed}>
+                    {`Apply ${confirmedChecks.length} confirmed`}
+                  </Button>
+                  <Button disabled={busy} onClick={() => setBulk(false)}>
+                    Cancel
+                  </Button>
+                </div>
+              ) : (
+                <Button tone="ghost" disabled={busy} onClick={() => setBulk(true)}>
+                  {`Apply all confirmed (${confirmedChecks.length})`}
+                </Button>
+              )
+            ) : undefined
+          }
+        >
+          <ul className="divide-y divide-bark/60">
+            {items.map((p) => (
+              <ProposalRow key={p.id} p={p} busy={busy} onDecide={decide(p)} />
+            ))}
+          </ul>
+        </Card>
+      );
+    });
 
-  return (
-    <>
-      <PageHead
-        title="Proposals"
-        right={
-          <SegmentedFilter
-            track
-            label="Which proposals"
-            value={view}
-            onChange={setView}
-            options={[
-              { id: "proposed", label: counts ? `Waiting ${counts.waiting}` : "Waiting" },
-              { id: "decided", label: "Decided" },
-              { id: "candidates", label: counts ? `Digest events ${counts.candidates}` : "Digest events" },
-            ]}
-          />
-        }
-      />
-      {error && rows && <ErrorNote>{error}</ErrorNote>}
-      {message && <ResultNote>{message}</ResultNote>}
-      {failure && <ErrorNote>{failure}</ErrorNote>}
-      {loading && stale ? (
-        <Card>
-          <Loading />
-        </Card>
-      ) : error && !rows ? (
-        <Card>
-          <Failed />
-        </Card>
-      ) : !configured || rows?.configured === false ? (
-        <Card>{!configured ? <NotConfigured demo={demo} onDemo={setDemo} noSample /> : <Empty title="Pando MCP's tables are not set up yet" />}</Card>
-      ) : view === "candidates" ? (
-        <Card>
+  const current = view === "decided" ? decided : view === "digest" ? ahead : waiting;
+  const loadingNow = (waiting.loading && !waiting.rows) || (current.loading && !current.rows);
+
+  let body: ReactNode;
+  if (view === "decided") {
+    const done = decided.rows?.rows ?? [];
+    body = (
+      <Card>
+        {done.length === 0 ? (
+          <Empty title="Nothing decided yet" />
+        ) : (
+          <ul className="divide-y divide-bark/60">
+            {done.map((p) => (
+              <ProposalRow key={p.id} p={p} busy={busy} onDecide={decide(p)} />
+            ))}
+          </ul>
+        )}
+      </Card>
+    );
+  } else if (view === "digest") {
+    body = (
+      <div className="space-y-5">
+        {groups(AREAS.digest)}
+        <Card title={`In the digest · ${candidates.length}`}>
           {candidates.length === 0 ? (
             <Empty title="No events ahead" />
           ) : (
@@ -464,56 +514,50 @@ export default function ProposalsPage() {
             </ul>
           )}
         </Card>
-      ) : list.length === 0 ? (
+      </div>
+    );
+  } else {
+    body =
+      inArea(view).length === 0 ? (
         <Card>
-          <Empty title={view === "proposed" ? "Nothing waiting" : "Nothing decided yet"} />
-        </Card>
-      ) : view === "decided" ? (
-        <Card>
-          <ul className="divide-y divide-bark/60">
-            {list.map((p) => (
-              <ProposalRow key={p.id} p={p} busy={busy} onDecide={decide(p)} />
-            ))}
-          </ul>
+          <Empty title="Nothing waiting" />
         </Card>
       ) : (
-        <div className="space-y-5">
-          {GROUPS.map((g) => {
-            const items = list.filter((p) => p.kind === g.kind);
-            if (items.length === 0) return null;
-            const batch = g.kind === "fact_check" && confirmedChecks.length > 1;
-            return (
-              <Card
-                key={g.kind}
-                title={`${g.title} · ${items.length}`}
-                right={
-                  batch ? (
-                    bulk ? (
-                      <div className="flex items-center gap-2">
-                        <Button tone="primary" disabled={busy} onClick={applyConfirmed}>
-                          {`Apply ${confirmedChecks.length} confirmed`}
-                        </Button>
-                        <Button disabled={busy} onClick={() => setBulk(false)}>
-                          Cancel
-                        </Button>
-                      </div>
-                    ) : (
-                      <Button tone="ghost" disabled={busy} onClick={() => setBulk(true)}>
-                        {`Apply all confirmed (${confirmedChecks.length})`}
-                      </Button>
-                    )
-                  ) : undefined
-                }
-              >
-                <ul className="divide-y divide-bark/60">
-                  {items.map((p) => (
-                    <ProposalRow key={p.id} p={p} busy={busy} onDecide={decide(p)} />
-                  ))}
-                </ul>
-              </Card>
-            );
-          })}
-        </div>
+        <div className="space-y-5">{groups(AREAS[view])}</div>
+      );
+  }
+
+  return (
+    <>
+      <PageHead title="Proposals" />
+      <div className="mb-4">
+        <SegmentedFilter
+          label="Which proposals"
+          value={view}
+          onChange={setPicked}
+          unknown={waiting.rows === null || Boolean(waiting.error)}
+          options={[
+            ...AREA_ORDER.map((a) => ({ id: a as View, label: AREA_LABEL[a], count: inArea(a).length })),
+            { id: "decided" as View, label: "Decided" },
+          ]}
+        />
+      </div>
+      {error && waiting.rows && <ErrorNote>{error}</ErrorNote>}
+      {current !== waiting && current.error && current.rows && <ErrorNote>{current.error}</ErrorNote>}
+      {message && <ResultNote>{message}</ResultNote>}
+      {failure && <ErrorNote>{failure}</ErrorNote>}
+      {loadingNow ? (
+        <Card>
+          <Loading />
+        </Card>
+      ) : (error && !waiting.rows) || (current.error && !current.rows) ? (
+        <Card>
+          <Failed />
+        </Card>
+      ) : !configured || waiting.rows?.configured === false ? (
+        <Card>{!configured ? <NotConfigured demo={demo} onDemo={setDemo} noSample /> : <Empty title="Pando MCP's tables are not set up yet" />}</Card>
+      ) : (
+        body
       )}
     </>
   );
