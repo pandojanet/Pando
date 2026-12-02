@@ -32,6 +32,7 @@ import type { ProfileAnswers, ProfilePayload, QuestionId } from "@/lib/types";
 import { rateLimited } from "@/lib/server/rate-limit";
 import { notifyAdmins } from "@/lib/server/notify";
 import { areaCity } from "@/lib/server/repo/areas";
+import { welcomeOnce } from "@/lib/server/welcome";
 import { normaliseZip, placeById, zipBelongsTo } from "@/lib/home-places";
 
 /**
@@ -813,6 +814,15 @@ export async function POST(request: Request) {
         { is_test: payload.is_test },
       ),
     );
+  }
+
+  /* The welcome text (2 Dec): the same words as a text opt-in, after the response, once per person
+     (`welcomeOnce` — a parent who texted Pando first already has it). Only with the SMS box ticked and a
+     number the server verified. */
+  if (result.data.created && payload.sms_consent?.status === "opted_in" && payload.phone && payload.phone_verified) {
+    const personId = result.data.person_id;
+    const phone = payload.phone;
+    after(() => welcomeOnce({ personId, phone, via: "web" }).then(() => undefined));
   }
 
   return NextResponse.json({

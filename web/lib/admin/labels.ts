@@ -896,6 +896,7 @@ export const MESSAGE_LABEL: Record<string, string> = {
   ask_detail: "Asked what they meant",
   unclear_handover: "Handed to a person",
   small_talk: "Said what Pando is for",
+  welcome: "Welcome text after opting in",
   thanks_reply: "Said you're welcome",
   share_invite: "Sent the link to share",
   settings_menu: "Sent the settings menu",

@@ -161,8 +161,24 @@ ok(
 
 console.log("\n=== the START confirmation ===");
 const back = tpl.optInConfirmationSms();
-ok("confirms they are back", /Pando/.test(back) && back.length <= 160, `${back.length} chars`);
-ok("and still says how to leave again", /STOP/.test(back));
+/* 2 Dec: every way in says the same welcome (the client) — START included. */
+ok("START is answered with the welcome", back === tpl.welcomeSms());
+ok("and still says how to leave again", /Reply STOP to unsubscribe or HELP for assistance/.test(back));
+{
+  const seg = (await import(`../lib/sms-segments.ts?v=${Date.now()}`)) as typeof import("../lib/sms-segments.ts");
+  const w = seg.planSegments(tpl.welcomeSms());
+  ok("the welcome is GSM-7, three segments (a curly apostrophe would make it five)", w.encoding === "gsm7" && w.segments === 3, JSON.stringify(w));
+  ok("HELP is the client's words, one GSM-7 segment", tpl.helpSms().startsWith("Pando: Need help? Contact hello@pando.is or visit pando.is.") && seg.planSegments(tpl.helpSms()).segments === 1);
+  ok("the welcome is the client's words", tpl.welcomeSms().startsWith("Welcome to Pando! Ask about local classes, camps, childcare, schools and services.") && tpl.welcomeSms().endsWith("Contact: hello@pando.is."));
+  const fs2 = await import("node:fs");
+  const inb = fs2.readFileSync("lib/server/inbound.ts", "utf8");
+  const prof = fs2.readFileSync("app/api/seed/profile/route.ts", "utf8");
+  const wel = fs2.readFileSync("lib/server/welcome.ts", "utf8");
+  ok("a number never seen is welcomed after the keyword step, never for a keyword", inb.indexOf('welcomeOnce({ personId: person.person_id, phone: from, via: "text" })') > inb.indexOf("await keywordStep({ from, body, keyword })"));
+  ok("a web join with the SMS box ticked and a verified number is welcomed", /result\.data\.created && payload\.sms_consent\?\.status === "opted_in" && payload\.phone && payload\.phone_verified[\s\S]{0,300}welcomeOnce\(/.test(prof));
+  ok("once per person, through sendSms, transactional", /template = 'welcome'/.test(wel) && /sendSms\(\{[\s\S]*category: "transactional"[\s\S]*template: "welcome"/.test(wel));
+  ok("a new number gets no introduction on top of the welcome", (inb.match(/if \(person\?\.created\) return HANDLED;/g) ?? []).length === 2 && /if \(!sharing && person\?\.created\) return;/.test(inb));
+}
 
 console.log("\n=== HELP and START are Twilio's to answer (24 Sep) ===");
 {

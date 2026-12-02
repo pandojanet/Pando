@@ -492,7 +492,26 @@ export function keywordOf(
  * question about itself.
  */
 export function helpSms(): string {
-  return "Pando: local parenting recommendations from real parents near you. Questions? hello@pando.is. Msg & data rates may apply. Reply STOP to opt out.";
+  /* The client's words (Slack, 2 Dec), verbatim. One GSM-7 segment. */
+  return "Pando: Need help? Contact hello@pando.is or visit pando.is. Message frequency varies. Msg & data rates may apply. Reply STOP to unsubscribe.";
+}
+
+/**
+ * The welcome — the same text for every way in (the client, Slack, 2 Dec: *"Can we make any opt in
+ * method message the same … so text and web"*): a number that texts Pando for the first time, a parent
+ * who joins on the web with the SMS box ticked (`lib/server/welcome.ts`, once per person), and START
+ * (`optInConfirmationSms`, Twilio's Opt-in reply).
+ *
+ * Her words, with one change she should know about: her "You’ll" has a curly apostrophe, which puts
+ * the whole message in UCS-2 — five segments instead of three. The straight one is used here and is
+ * what the Twilio form must say too (registered and sent must match, A2P §3.7). GSM-7, three segments.
+ */
+export function welcomeSms(): string {
+  return (
+    "Welcome to Pando! Ask about local classes, camps, childcare, schools and services. You'll also receive a weekly What's On guide and occasional community requests.\n" +
+    "Message frequency varies, including one weekly guide. Msg & data rates may apply. Reply STOP to unsubscribe or HELP for assistance.\n" +
+    "Contact: hello@pando.is."
+  );
 }
 
 /**
@@ -507,5 +526,6 @@ export function helpSms(): string {
  * silence is exactly the wrong instinct.
  */
 export function optInConfirmationSms(): string {
-  return "Pando: you're back on the list. Msg & data rates may apply. Reply STOP to opt out, HELP for help.";
+  /* Since 2 Dec the welcome itself: START is a way in, and the client asked every way in to say the same. */
+  return welcomeSms();
 }

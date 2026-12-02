@@ -192,6 +192,7 @@ import {
 } from "@/lib/server/repo/onboarding";
 import { isOptedOut, recordInbound, setOptOut } from "@/lib/server/repo/outreach";
 import { resumeTyping, sendSms, startTyping } from "@/lib/server/sms";
+import { welcomeOnce } from "@/lib/server/welcome";
 import { TYPING_DEEP_MAX_MS } from "@/lib/rcs-typing";
 import { withDb, type Db } from "@/lib/server/db";
 import { writeFlagIfNew } from "@/lib/server/repo/flags";
@@ -296,6 +297,14 @@ async function handleInboundMessageUntraced(input: {
   traceIdentify(person?.person_id);
 
   if (!input.confirmedMedia) await recordInbound({ phone: from, category: "outreach", keyword: null });
+
+  /**
+   * The welcome (2 Dec): a number Pando had never seen has just opted in by texting, so it hears the
+   * same welcome a parent joining on the web does — before anything else is answered. Once per person
+   * (`welcomeOnce`); the introductions below (`WHO_REPLY`, `OPENER_REPLY`, `SMALL_TALK`) are not sent
+   * on top of it, since it already says what to ask about.
+   */
+  if (person?.created && !input.confirmedMedia) await welcomeOnce({ personId: person.person_id, phone: from, via: "text" });
 
   /**
    * A voice note or a picture (3 Nov): read, read back, and **nothing else until
@@ -2019,6 +2028,8 @@ async function openQuestionStep({ from, body, person, attached, answeredSomethin
    * Pando put is never an opener.
    */
   if (!attached.attached && !answeredSomething && !clarified && asksWhoPandoIs(body)) {
+    /* A new number has just had the welcome, which says who Pando is (2 Dec). */
+    if (person?.created) return HANDLED;
     await sendSms({
       to: from,
       body: WHO_REPLY,
@@ -2031,6 +2042,7 @@ async function openQuestionStep({ from, body, person, attached, answeredSomethin
     return HANDLED;
   }
   if (!attached.attached && !answeredSomething && !clarified && isBareOpener(body)) {
+    if (person?.created) return HANDLED;
     await sendSms({
       to: from,
       body: OPENER_REPLY,
@@ -2315,6 +2327,8 @@ async function routeStep({ from, body, person, attached, answeredSomething, clar
     reading.intent === "contribute" || (reading.intent === "answer_blast" && (await askedRecently(from)));
   /* An answer_blast reading from somebody never asked is small talk, not silence (26 Oct). */
   if (sharing || reading.intent === "chitchat" || reading.intent === "answer_blast") {
+    /* A new number's small talk was answered by the welcome (2 Dec); an offer to share still gets the invite. */
+    if (!sharing && person?.created) return;
     /* A thanks from somebody Pando knows is answered as one, not with the introduction (5 Nov). */
     const thanks = !sharing && person !== null && !person.created && ACKNOWLEDGEMENT.test(body.trim());
     await sendSms({
