@@ -168,7 +168,7 @@ ok("a bare reply leading a burst runs first, in the same turn of the queue",
 ok("the typing indicator starts once the burst is closed, not while it gathers",
   inbound.indexOf("const parts = await gatherBurst(") < inbound.indexOf('withTrace("sms_inbound"'));
 ok("the confirmed words of a voice note or picture are never a keyword or DELETE",
-  /const keyword = input\.confirmedMedia \? null : keywordOf\(body\);/.test(inbound) &&
+  /const keyword = input\.confirmedMedia \? null : keywordThroughTwilio\(body, /.test(inbound) &&
     /if \(!input\.confirmedMedia && \(await keywordStep\(\{ from, body, keyword \}\)\) === HANDLED\) \{\s+\/\*[^*]*\*\/\s+if \(input\.media\) await deleteTwilioMedia\(input\.media\.url\);/.test(inbound));
 
 console.log("\n=== the conversation as a whole (4 Nov) ===");

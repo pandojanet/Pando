@@ -5,7 +5,7 @@ import { quietHoursBlocks, type OutreachKind } from "@/lib/outreach-policy";
 import { planSegments } from "@/lib/sms-segments";
 import { cardFormat, richContentSid, richVariables, type RichKind } from "@/lib/sms-rich";
 import { createTyping, rcsSenderId, typingRequest } from "@/lib/rcs-typing";
-import { isOptedOut, marketIdForPhone, outreachAllowed, personMarketId, recordSend } from "@/lib/server/repo/outreach";
+import { isOptedOut, marketIdForPhone, outreachAllowed, personMarketId, recordSend, setOptOut } from "@/lib/server/repo/outreach";
 import {
   isSlackRelayEnabled,
   postToSlack,
@@ -592,6 +592,9 @@ async function sendSmsUntraced(input: SendInput): Promise<SendResult> {
         // They texted STOP. Not an error on our side, and not something to retry:
         // the only way back is START or UNSTOP, from them.
         console.info("[sms] refused — recipient opted out", { category, code });
+        /* Twilio holds them as opted out and Pando did not (4 Dec, the 3 Dec 21610s): mirror it, so Pando stops
+           answering, asking and sending to them until a START that Twilio itself reads as one. */
+        await setOptOut(to, "out", "TWILIO_21610");
         return { sent: false, reason: "opted_out" };
       }
 

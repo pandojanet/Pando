@@ -87,7 +87,8 @@ export async function POST(request: Request) {
    */
   after(async () => {
     try {
-      await handleInboundMessage({ from, body, channel, media, tap: Boolean(params.ButtonPayload), tapPayload: params.ButtonPayload || undefined });
+      /* `OptOutType`: Twilio's own reading of STOP / START / HELP (4 Dec, `keywordThroughTwilio`). Signed like every parameter. */
+      await handleInboundMessage({ from, body, channel, media, tap: Boolean(params.ButtonPayload), tapPayload: params.ButtonPayload || undefined, optOutType: params.OptOutType || undefined, viaTwilio: true });
     } catch (err) {
       console.error("[sms:inbound] pipeline failed", {
         error: err instanceof Error ? err.name : "unknown",

@@ -481,6 +481,36 @@ export function keywordOf(
 }
 
 /**
+ * The keyword as **Twilio** read it, when the message came through Twilio (4 Dec).
+ *
+ * Error 21610 ("Attempt to send to unsubscribed recipient") on 3 Dec: Pando and Twilio each decided on
+ * their own whether a text was STOP or START, by different rules, and disagreed — Pando answered a number
+ * Twilio had blocked. With Advanced Opt-Out, Twilio says what it did in the webhook's `OptOutType`
+ * (`STOP`, `START`, `HELP`), and the block list is Twilio's, so its reading wins:
+ *
+ *  - `STOP` → opted out here too, whatever the words (Pando's own list may not hold them);
+ *  - `START` → opted back in;
+ *  - `HELP` → help;
+ *  - nothing → Pando's own reading, **except a return**: through Twilio, Twilio said nothing, so it did not
+ *    lift the block, and Pando must not either ("Start!" was a return to Pando and not to Twilio). Pando's
+ *    extra opt-out phrases still count — erring towards silence is safe, towards sending is not.
+ *
+ * Off Twilio (the Slack relay, the lab) there is no `OptOutType`, and Pando's reading stands whole.
+ */
+export function keywordThroughTwilio(
+  body: string,
+  twilio: { optOutType?: string | null; viaTwilio: boolean },
+): "opt_out" | "opt_in" | "help" | "pass" | null {
+  const told = (twilio.optOutType ?? "").trim().toUpperCase();
+  if (told === "STOP") return "opt_out";
+  if (told === "START") return "opt_in";
+  if (told === "HELP") return "help";
+  const own = keywordOf(body);
+  if (own === "opt_in" && twilio.viaTwilio) return null;
+  return own;
+}
+
+/**
  * 12.4 — the HELP reply. **Registered copy: verbatim, like everything else here.**
  *
  * ⚠ Sent by **Twilio** (Advanced Opt-Out's Help reply, pasted from here), not by
