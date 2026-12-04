@@ -182,6 +182,25 @@ ok("and still says how to leave again", /Reply HELP for help, STOP to cancel/.te
   ok("a new number gets no introduction on top of the welcome", (inb.match(/if \(person\?\.created\) return HANDLED;/g) ?? []).length === 2 && /if \(!sharing && person\?\.created\) return;/.test(inb));
 }
 
+console.log("\n=== Twilio's reading of a keyword is the authority (4 Dec, the 3 Dec 21610s) ===");
+{
+  const tw = (body: string, optOutType?: string) => tpl.keywordThroughTwilio(body, { optOutType, viaTwilio: true });
+  const off = (body: string) => tpl.keywordThroughTwilio(body, { viaTwilio: false });
+  ok("Twilio's STOP opts out, whatever the words", tw("stop please", "STOP") === "opt_out" && tw("ok bye", "STOP") === "opt_out");
+  ok("Twilio's START opts in, and its HELP is help", tw("Start!", "START") === "opt_in" && tw("help me", "HELP") === "help");
+  ok("a return Twilio did not read as one is not a return here ('Start!' with no OptOutType)", tw("Start!") === null && tw("START") === null);
+  ok("Pando's own opt-out words still count without Twilio's word (silence is the safe side)", tw("please stop") === "opt_out" && tw("STOP") === "opt_out");
+  ok("off Twilio (relay, lab) Pando's reading stands whole", off("Start!") === "opt_in" && off("STOP") === "opt_out" && off("help") === "help");
+  ok("PASS is untouched", tw("PASS") === "pass");
+  const fs3 = await import("node:fs");
+  const route = fs3.readFileSync("app/api/sms/inbound/route.ts", "utf8");
+  const sms = fs3.readFileSync("lib/server/sms.ts", "utf8");
+  const inb = fs3.readFileSync("lib/server/inbound.ts", "utf8");
+  ok("the Twilio route hands OptOutType over, and says it came through Twilio", /optOutType: params\.OptOutType \|\| undefined, viaTwilio: true/.test(route));
+  ok("both places the handler reads a keyword read it through Twilio", (inb.match(/keywordThroughTwilio\(/g) ?? []).length === 2 && !/const keyword = (input\.confirmedMedia \? null : )?keywordOf\(/.test(inb));
+  ok("a 21610 puts the number on Pando's own opt-out list", /code === TWILIO_OPTED_OUT\)[\s\S]{0,900}await setOptOut\(to, "out", "TWILIO_21610"\)/.test(sms));
+}
+
 console.log("\n=== HELP and START are Twilio's to answer (24 Sep) ===");
 {
   /* A source check: inbound.ts imports `server-only`. With Advanced Opt-Out,

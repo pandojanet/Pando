@@ -10,6 +10,7 @@ import { deepDiveOfferCard } from "@/lib/deep-dive";
 import {
   SMS_TEMPLATE_VERSION,
   keywordOf,
+  keywordThroughTwilio,
   helpSms,
   optInConfirmationSms,
   profileDeletedSms,
@@ -256,13 +257,17 @@ async function handleInboundMessageUntraced(input: {
   fromMedia?: boolean;
   /** A tapped RCS button's id (`ButtonPayload`) — a digest number's carries its edition (11 Nov, `editionOfTap`). */
   tapPayload?: string;
+  /** Twilio's own reading of the keyword (`OptOutType`: STOP, START, HELP) — the authority (4 Dec). */
+  optOutType?: string;
+  /** It came through Twilio's webhook, not the Slack relay or the lab. */
+  viaTwilio?: boolean;
 }): Promise<void> {
   const { from, body } = input;
 
   /* The confirmed words of a voice note or picture are never a keyword or
      DELETE (review, 4 Nov): a screenshot reading "STOP", or a flyer's "text
      DELETE", read back and tapped Yes, opted the parent out or erased them. */
-  const keyword = input.confirmedMedia ? null : keywordOf(body);
+  const keyword = input.confirmedMedia ? null : keywordThroughTwilio(body, { optOutType: input.optOutType, viaTwilio: input.viaTwilio === true });
   console.info("[sms:inbound]", { keyword: keyword ?? "text", length: body.length, channel: input.channel ?? null });
   if (!input.confirmedMedia && (await keywordStep({ from, body, keyword })) === HANDLED) {
     /* Media sent with a keyword, or to an opted-out number, is not read: it goes at once. */
@@ -3964,7 +3969,7 @@ export async function handleInboundMessage(
   },
 ): Promise<void> {
   const { tap, ...message } = input;
-  const keyword = keywordOf(message.body);
+  const keyword = keywordThroughTwilio(message.body, { optOutType: message.optOutType, viaTwilio: message.viaTwilio === true });
   if (keyword === "opt_out" || isDeleteRequest(message.body)) {
     for (const url of endTurns(message.from)) await deleteTwilioMedia(url);
     return handleOne(message);
