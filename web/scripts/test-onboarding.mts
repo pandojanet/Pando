@@ -594,6 +594,16 @@ console.log("\n=== the second question needs a profile (25 Nov) ===");
   const self = (over: Partial<typeof none>, askedBefore: boolean) => o.profileFirst({ profile: { ...none, ...over }, askedBefore, bandsInQuestion: 0, focus: "activities", forSelf: true });
   ok("for the adult asking: never the children's ages, first question or second (25 Nov)", self({}, false) === null && self({ children_declined: true }, true) === "neighborhood");
   ok("the area for an adult whatever is known of children — its reply is read while the area is missing", self({}, true) === "neighborhood" && self({ child_birth_years: [2018] }, true) === "neighborhood" && self({ neighborhood: "altadena" }, true) === null);
+  /* 8 Dec: the question that rides under an answer, for the adult asking. */
+  const blank = { ...none, first_name: null as string | null, allowance_chosen: false };
+  ok("under an answer for the adult: never the children's ages, the next question instead",
+    o.nextQuestion({ ...blank }, { forSelf: true }) === "neighborhood" &&
+      o.nextQuestion({ ...blank, neighborhood: "altadena" }, { forSelf: true }) === "first_name" &&
+      o.nextQuestion({ ...blank, neighborhood: "altadena", first_name: "x" }, { forSelf: true }) === "participation" &&
+      o.nextQuestion({ ...blank, neighborhood: "altadena", first_name: "x", allowance_chosen: true }, { forSelf: true }) === null);
+  ok("and for everybody else it is unchanged: the ages first", o.nextQuestion({ ...blank }) === "child_age" && o.nextQuestion({ ...blank }, { forSelf: false }) === "child_age");
+  ok("source pin: the rider under an answer is asked with forSelf",
+    /const nextAsked = person \? nextQuestion\(person\.profile, \{ forSelf: input\.forSelf === true \}\) : null;/.test(inb));
   const full = { ...none, first_name: "x", allowance_chosen: true };
   ok("a question is open while its fact is missing, and closed by it",
     o.stillMissing(full, "neighborhood") && !o.stillMissing({ ...full, neighborhood: "altadena" }, "neighborhood") &&

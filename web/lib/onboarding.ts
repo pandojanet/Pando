@@ -87,9 +87,13 @@ export interface KnownProfile {
  * then Pando has to guess which — so the second is asked after the first is
  * answered, or not at all if the parent stops replying. Somebody who answers one
  * and ignores the next has still made Pando better than it was.
+ *
+ * `forSelf` (8 Dec): the request just answered was for the adult asking, so their
+ * children's ages change nothing about it — the age is not the question to ride
+ * under that answer. The next one is.
  */
-export function nextQuestion(profile: KnownProfile): ClarifyingQuestion | null {
-  if (profile.child_birth_years.length === 0 && !profile.children_declined) return "child_age";
+export function nextQuestion(profile: KnownProfile, opts?: { forSelf?: boolean }): ClarifyingQuestion | null {
+  if (!opts?.forSelf && profile.child_birth_years.length === 0 && !profile.children_declined) return "child_age";
   if (!profile.neighborhood && !profile.pending_place) return "neighborhood";
   if (profile.first_name === null) return "first_name";
   if (profile.allowance_chosen === false) return "participation";

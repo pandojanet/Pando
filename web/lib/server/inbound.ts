@@ -3789,7 +3789,9 @@ async function answerQuestion(input: {
      reading branch above has followed since 21 Sep: a pending question the
      profile has since answered is not pending. */
   const pendingAsked = person ? await pendingClarification(person.person_id) : null;
-  const nextAsked = person ? nextQuestion(person.profile) : null;
+  /* An answer to the adult's own request does not end on the children's ages (8 Dec): this rider read only the
+     profile, so a request plainly for the adult writing was answered with "How old are your kids?" under it. */
+  const nextAsked = person ? nextQuestion(person.profile, { forSelf: input.forSelf === true }) : null;
   /* Never ask what this very message just said (26 Oct, the SMS lab): *"swim
      classes for a 4 year old in Altadena"* came back ending "How old are your
      kids?". The profile is still missing it, so it is asked another time — a
