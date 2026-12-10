@@ -474,6 +474,22 @@ ok("the calls page reads why: a row per outcome and reason, and the reason besid
   why.keeps_reason && why.reasons.some((r) => r.outcome === "refused" && r.reason === "rule" && r.calls > 0) &&
     why.recent.some((c) => c.outcome === "off" && c.reason === "switched_off"), JSON.stringify(why.reasons));
 
+/* What a call was asked and what it answered (0083, 10 Dec): verbatim, read one call at a time. The
+   arguments are the ones the tool ran with — what Claude sent, with the schema's defaults filled in. */
+const askedAgain = await call("list_sources", { role: "partner" });
+await new Promise((r) => setTimeout(r, 200));
+const [kept] = await q(sql`select id, args, answer from mcp_calls where tool = 'list_sources' order by id desc limit 1`);
+const detail = await adminRead.readResource(db, "mcp_call", { id: kept?.id });
+const ranWith = JSON.stringify({ role: "partner", limit: 100, status: "active" });
+ok("a call keeps the arguments it ran with and the exact text Claude got, and the calls page reads them by id",
+  JSON.stringify(kept?.args) === ranWith && kept?.answer === askedAgain.text &&
+    JSON.stringify(detail?.args) === ranWith && detail?.answer === askedAgain.text,
+  JSON.stringify({ kept, detail }));
+const [refusedRow] = await q(sql`select answer from mcp_calls where outcome = 'off' order by id desc limit 1`);
+ok("a call that did not answer keeps the sentence Claude was sent, never the error", refusedRow?.answer === "Pando MCP is switched off in the Pando admin.");
+ok("an id that names no call, or is not a whole number, reads as no call",
+  (await adminRead.readResource(db, "mcp_call", { id: 999999999 })) === null && (await adminRead.readResource(db, "mcp_call", { id: "1; drop table x" })) === null);
+
 console.log("\n=== a lost connection is tried once more, for reads only ===");
 /* Shaped as the driver throws them: postgres.js sets `code`; drizzle wraps it with `query`/`params` and `cause`. */
 const driverErr = (code: string, message = `write ${code}`) => Object.assign(new Error(message), { code });

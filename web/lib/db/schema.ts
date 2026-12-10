@@ -1898,6 +1898,10 @@ export const mcpCalls = pgTable(
     rows: integer("rows"),
     /** Why a call did not answer, as a code (`McpCallReason`, lib/mcp/call-reasons.ts) — never an error message (0080). */
     reason: text("reason"),
+    /** What the tool was called with, verbatim (0083, invariant 7's second exception). */
+    args: jsonb("args"),
+    /** The text Claude got back, verbatim — an answer, a refusal or a failure sentence (0083). */
+    answer: text("answer"),
   },
   (t) => [index("mcp_calls_at_idx").on(sql`${t.at} desc`)],
 );

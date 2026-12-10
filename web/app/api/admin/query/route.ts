@@ -100,6 +100,7 @@ const EMPTY: AdminResourceRows = {
   audit: [],
   proposals: { configured: false, rows: [] },
   mcp: mcpNothing(),
+  mcp_call: null,
 };
 
 const SAMPLE: AdminResourceRows = {
@@ -185,6 +186,7 @@ const SAMPLE: AdminResourceRows = {
   /* No sample proposals or connections: a made-up approval would read as one an admin gave. */
   proposals: { configured: false, rows: [] },
   mcp: mcpNothing(),
+  mcp_call: null,
 };
 
 /**

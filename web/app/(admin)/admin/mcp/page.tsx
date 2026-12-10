@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Sparkles, SquareTerminal } from "lucide-react";
-import { Badge, Button, Card, Empty, ErrorNote, Failed, Loading, NotConfigured, PageHead, Stat, StatStrip, TableWrap, Td, Th, whenExact } from "@/components/admin/ui";
+import { Badge, Button, Card, Disclosure, Empty, ErrorNote, Failed, Loading, NotConfigured, PageHead, Stat, StatStrip, TableWrap, Td, Th, whenExact } from "@/components/admin/ui";
 import { SegmentedFilter, Toggle } from "@/components/admin/kit";
 import { RevealMore } from "@/components/admin/Reveal";
 import { adminAction, useAdminRows } from "@/lib/admin/client";
@@ -21,7 +21,8 @@ import { cn } from "@/lib/cn";
  * period before; a timeline of how calls ended, stacked, on Pasadena's clock; per tool (share answered,
  * median and 95th-percentile time, rows); per admin; the slowest; the latest, filtered by tool, admin or
  * outcome. Off, every tool answers that it is switched off; `PANDO_MCP=off` keeps it off whatever the
- * switch says.
+ * switch says. A recent call opens to what it was asked and what Claude got back (10 Dec, drizzle/0083),
+ * read only when opened.
  */
 
 type Connection = McpAdminResult["connections"][number];
@@ -244,6 +245,46 @@ function Timeline({ buckets, hourly, span }: { buckets: McpAdminResult["timeline
 }
 
 /** The share answered as a small bar and its percentage; gold under 90%. */
+/** Pretty-printed when it is JSON — a tool's answer usually is; a refusal or a failure is a sentence. */
+function readable(text: string): string {
+  try {
+    return JSON.stringify(JSON.parse(text), null, 2);
+  } catch {
+    return text;
+  }
+}
+
+function Payload({ label, value }: { label: string; value: string | null }) {
+  return (
+    <div className="min-w-0">
+      <p className="mb-1 text-[12.5px] font-medium text-muted">{label}</p>
+      {value === null ? (
+        <p className="text-[13px] text-muted">—</p>
+      ) : (
+        <pre className="frame-scroll max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-xl border border-bark bg-paper/50 p-3 font-mono text-[12.5px] leading-relaxed text-ink">
+          {value}
+        </pre>
+      )}
+    </div>
+  );
+}
+
+/** One call's arguments and the text sent back, fetched when its row opens. */
+function CallDetail({ id }: { id: number }) {
+  const { rows, loading, error } = useAdminRows("mcp_call", { id });
+  if (loading) return <Loading inline />;
+  if (error) return <Failed inline />;
+  if (!rows || (rows.args === null && rows.answer === null)) {
+    return <p className="text-[13px] text-muted">{/* copy: state */}Not kept for this call</p>;
+  }
+  return (
+    <div className="grid gap-3 lg:grid-cols-2">
+      <Payload label="Request" value={rows.args === null ? null : JSON.stringify(rows.args, null, 2)} />
+      <Payload label="Answer" value={rows.answer === null ? null : readable(rows.answer)} />
+    </div>
+  );
+}
+
 function ShareBar({ part, whole }: { part: number; whole: number }) {
   const p = pct(part, whole);
   return (
@@ -269,6 +310,7 @@ export default function McpPage() {
   const [person, setPerson] = useState<string | null>(null);
   const [why, setWhy] = useState<string | null>(null);
   const [more, setMore] = useState(false);
+  const [openCall, setOpenCall] = useState<number | null>(null);
   const [allTools, setAllTools] = useState(false);
 
   async function act(action: Parameters<typeof adminAction>[0]) {
@@ -535,18 +577,28 @@ export default function McpPage() {
               <Empty title={view === "failures" ? "Every recent call was answered" : "No calls"} />
             ) : (
               <>
-                <ul className="divide-y divide-bark/60">
-                  {recent.slice(0, more ? recent.length : 25).map((c, i) => (
-                    <li key={`${c.at}-${i}`} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-4 py-2 text-[13px]">
-                      <span className="w-[7.5rem] shrink-0 tabular-nums text-muted">{when(c.at)}</span>
-                      <span className="min-w-[11rem] font-mono text-ink">{c.tool}</span>
-                      <Ending outcome={c.outcome} reason={c.reason} />
-                      <span className="flex-1 text-right tabular-nums text-muted">
-                        {[c.admin_user, duration(c.ms), c.rows === null ? null : `${c.rows} ${c.rows === 1 ? "row" : "rows"}`].filter(Boolean).join(" · ")}
-                      </span>
-                    </li>
+                <div className="divide-y divide-bark/60">
+                  {recent.slice(0, more ? recent.length : 25).map((c) => (
+                    <Disclosure
+                      key={c.id}
+                      row
+                      title={c.tool}
+                      pinnedOpen={openCall === c.id}
+                      onPinnedChange={(open) => setOpenCall(open ? c.id : null)}
+                      meta={
+                        <>
+                          <Ending outcome={c.outcome} reason={c.reason} />
+                          <span className="tabular-nums">{when(c.at)}</span>
+                          <span className="tabular-nums">
+                            {[c.admin_user, duration(c.ms), c.rows === null ? null : `${c.rows} ${c.rows === 1 ? "row" : "rows"}`].filter(Boolean).join(" · ")}
+                          </span>
+                        </>
+                      }
+                    >
+                      {openCall === c.id && <CallDetail id={c.id} />}
+                    </Disclosure>
                   ))}
-                </ul>
+                </div>
                 {!more && <RevealMore n={recent.length - 25} onClick={() => setMore(true)} />}
               </>
             )}

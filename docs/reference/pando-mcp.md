@@ -213,7 +213,9 @@ Approving or rejecting a proposal, and committing a change to the plugin, happen
 ## Audit
 
 - **Every tool call that reaches a tool:** one row in `mcp_calls` — admin, connection, tool, outcome
-  (`ok`, `error`, `refused`, `off`), milliseconds, rows returned. Never the arguments. A connection over
+  (`ok`, `error`, `refused`, `off`), milliseconds, rows returned, and since 10 Dec (`0083`) the arguments
+  the tool ran with (`args`) and the text Claude got back (`answer`), verbatim and unmasked — invariant 7's
+  second exception. A recent call on `/admin/mcp` opens to both. A connection over
   its quota adds one row a minute (`(rate limited)`, `refused`); a call whose arguments do not fit the
   schema is refused by the MCP library before it reaches a tool and is not a row. Rows returned count
   the list inside an answer (`results`, `weeks`, `groups`, `questions`). `/admin/mcp` shows the last 24

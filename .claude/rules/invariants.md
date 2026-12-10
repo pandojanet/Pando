@@ -87,6 +87,14 @@ path-scoped rule loads only when a matching file is opened with Read. -->
    each field capped. `POSTHOG_TRACE_CONTENT=off` switches it off. Log lines,
    every other trace property and every other destination stay counts and
    enums; a phone is never a property anywhere.
+
+   **A second exception, approved 10 Dec: a Pando MCP call keeps what it was
+   asked and what it answered, verbatim** — `mcp_calls.args` (the arguments
+   the tool ran with) and `mcp_calls.answer` (the text Claude got back),
+   unmasked, at the developer's word (*"без cleanContent"*). Written only by
+   the tool wrapper in `lib/server/mcp/server.ts`; read only on `/admin/mcp`,
+   one call at a time; deleted with its row by `mcp_prune` after 90 days.
+   Server logs and every other destination stay as above.
 8. Free text about a named person is never published verbatim without human review.
 9. "Other" answers are not matchable until an admin promotes them into
    `market_options`.

@@ -59,8 +59,8 @@ import { localParts } from "@/lib/digest";
  * Pando MCP's tools (20 Nov). One server per request (stateless), for one signed-in admin.
  *
  * Every tool, through `tool()`: answers nothing while the admin's switch is off, writes one
- * `mcp_calls` row (who, which tool, outcome, time, rows — never the arguments), and logs an error
- * by its class only. What a tool returns never carries a parent's name, phone, email or id, or a
+ * `mcp_calls` row (who, which tool, outcome, time, rows, and since 10 Dec the arguments and the text
+ * sent back, verbatim — invariant 7's second exception), and logs an error by its class only. What a tool returns never carries a parent's name, phone, email or id, or a
  * question's text (`lib/server/repo/mcp-read.ts`; pinned by `test:mcp`). Every change is a proposal.
  *
  * **Deciding one (24 Nov, the developer: approvals in the chat, the plugin's own changes on the admin
@@ -183,6 +183,13 @@ export function pandoMcpServer(ctx: McpContext): McpServer {
         /* Why it did not answer, as a code (0080, 24 Nov): what the admin's calls page shows beside a failure. */
         let reason: McpCallReason | null = null;
         let rows: number | null = null;
+        /* The text Claude gets back, kept in the call's row (0083, 10 Dec): every return goes through here. */
+        let sent: string | null = null;
+        const reply = (value: Json | string, isError = false) => {
+          const r = text(value);
+          sent = r.content[0].text;
+          return isError ? { ...r, isError: true } : r;
+        };
         try {
           /* Off is said only when it is off (24 Nov): a switch that could not be read refuses just the
              same, but as what it is — Claude was telling people MCP was switched off when the database
@@ -191,17 +198,17 @@ export function pandoMcpServer(ctx: McpContext): McpServer {
           if (sw === "off") {
             outcome = "off";
             reason = (process.env.PANDO_MCP ?? "").trim().toLowerCase() === "off" ? "off_on_server" : "switched_off";
-            return { ...text("Pando MCP is switched off in the Pando admin."), isError: true };
+            return reply("Pando MCP is switched off in the Pando admin.", true);
           }
           if (sw === "unknown") {
             outcome = "error";
             reason = "database_unreachable";
-            return { ...text("Pando's database didn't answer just now, so nothing was read or changed. Try again in a minute."), isError: true };
+            return reply("Pando's database didn't answer just now, so nothing was read or changed. Try again in a minute.", true);
           }
           if (!config.readOnly && !mayPropose(ctx.scopes)) {
             outcome = "refused";
             reason = "read_only";
-            return { ...text("This connection may only read. Reconnect Pando to propose changes."), isError: true };
+            return reply("This connection may only read. Reconnect Pando to propose changes.", true);
           }
           /* A read runs in a read-only transaction with a statement limit (20 Nov): it cannot write, and a
              slow query cannot hold a connection the SMS side of Pando shares for more than READ_LIMIT. One
@@ -216,19 +223,19 @@ export function pandoMcpServer(ctx: McpContext): McpServer {
             outcome = isUnavailable(value) ? "error" : "refused";
             reason = isUnavailable(value) ? "outside_service" : "rule";
           }
-          return typeof value === "string" ? { ...text(value), isError: true } : text(value);
+          return reply(value, typeof value === "string");
         } catch (err) {
           outcome = "error";
           reason = failureReason(err);
           console.error("[mcp] tool failed", { tool: name, error: err instanceof Error ? err.constructor.name : "unknown" });
           if (err instanceof DeadlineError) {
-            return { ...text(`That took longer than ${CALL_DEADLINE_MS / 1000} seconds, so Pando stopped waiting. A read changed nothing; a proposal may or may not have been made — check list_proposals before proposing again.`), isError: true };
+            return reply(`That took longer than ${CALL_DEADLINE_MS / 1000} seconds, so Pando stopped waiting. A read changed nothing; a proposal may or may not have been made — check list_proposals before proposing again.`, true);
           }
-          return { ...text("That didn't work just now. Try again in a minute."), isError: true };
+          return reply("That didn't work just now. Try again in a minute.", true);
         } finally {
           /* Not awaited (24 Nov): the answer no longer waits for its own log row, which needs a connection
              of its own — on a busy pool even a quick read hung until one came free. */
-          void logCall({ actor: ctx.actor, clientId: ctx.clientId, tool: name, outcome, reason, ms: Date.now() - started, rows });
+          void logCall({ actor: ctx.actor, clientId: ctx.clientId, tool: name, outcome, reason, ms: Date.now() - started, rows, args, answer: sent });
         }
       }) as never,
     );

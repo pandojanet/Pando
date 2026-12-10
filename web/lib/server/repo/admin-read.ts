@@ -103,6 +103,7 @@ const READERS: { [R in AdminResource]: Reader<R> } = {
   overview: (db) => overview(db),
   proposals: (db, params) => proposalRows(db, params),
   mcp: (db, params) => mcpAdmin(db, params),
+  mcp_call: (db, params) => mcpCallDetail(db, params.id),
   contributors: (db) => contributors(db),
   contributor: (db, params) => contributorDetail(db, String(params.id ?? "")),
   /* 23 Sep: one parent's cards, for the contributor page the Founding
@@ -2737,7 +2738,8 @@ async function proposalRows(db: Db, params: Record<string, unknown>): Promise<Ad
  * The switch, live connections (one row per admin and client) and the calls: a period's totals against
  * the period before, a timeline on the market's clock, per tool and per admin, the slowest, the latest
  * (24 Nov — the developer: *"хотілось би бачити більш детальну аналітику колів"*). All from `mcp_calls`,
- * which keeps who, which tool, the outcome, the time and the rows — never the arguments.
+ * which keeps who, which tool, the outcome, the time and the rows. The arguments and the answer (0083) are
+ * read one call at a time, by `mcpCallDetail`, so the list stays small.
  */
 async function mcpAdmin(db: Db, params: Record<string, unknown> = {}): Promise<AdminResourceRows["mcp"]> {
   const envOff = (process.env.PANDO_MCP ?? "").trim().toLowerCase() === "off";
@@ -2763,7 +2765,7 @@ async function mcpAdmin(db: Db, params: Record<string, unknown> = {}): Promise<A
   const keepsReason = await mcpCallsHaveReason(db);
   const reasonCol = keepsReason ? sql`reason` : sql`null::text as reason`;
   const recent = await rows(db, sql`
-    select at, actor, tool, outcome, ${reasonCol}, ms, rows from mcp_calls order by at desc limit 100
+    select id, at, actor, tool, outcome, ${reasonCol}, ms, rows from mcp_calls order by at desc limit 100
   `);
   const history = await rows(db, sql`
     select at, actor, (after->>'on')::boolean as on from audit_log
@@ -2837,9 +2839,18 @@ async function mcpAdmin(db: Db, params: Record<string, unknown> = {}): Promise<A
     keeps_reason: keepsReason,
     reasons: reasons.map((r) => ({ outcome: String(r.outcome), reason: r.reason ? String(r.reason) : null, calls: n(r.calls), last_at: iso(r.last_at) })),
     slowest: slowest.map((r) => ({ at: iso(r.at), admin_user: String(r.actor), tool: String(r.tool), outcome: String(r.outcome), reason: r.reason ? String(r.reason) : null, ms: n(r.ms) })),
-    recent: recent.map((r) => ({ at: iso(r.at), admin_user: String(r.actor), tool: String(r.tool), outcome: String(r.outcome), reason: r.reason ? String(r.reason) : null, ms: n(r.ms), rows: r.rows === null || r.rows === undefined ? null : n(r.rows) })),
+    recent: recent.map((r) => ({ id: n(r.id), at: iso(r.at), admin_user: String(r.actor), tool: String(r.tool), outcome: String(r.outcome), reason: r.reason ? String(r.reason) : null, ms: n(r.ms), rows: r.rows === null || r.rows === undefined ? null : n(r.rows) })),
     history: history.map((h) => ({ at: iso(h.at), by: String(h.actor), on: h.on === true })),
   };
+}
+
+/** One call's arguments and the text Claude got back (0083, 10 Dec). Anything but a whole number reads as no call. */
+async function mcpCallDetail(db: Db, id: unknown): Promise<AdminResourceRows["mcp_call"]> {
+  const callId = Number(id);
+  if (!Number.isSafeInteger(callId) || callId < 1) return null;
+  const [r] = await rows(db, sql`select args, answer from mcp_calls where id = ${callId}`);
+  if (!r) return null;
+  return { args: (r.args as Record<string, unknown> | null) ?? null, answer: r.answer === null || r.answer === undefined ? null : String(r.answer) };
 }
 
 async function openIntroductions(db: Db): Promise<number> {

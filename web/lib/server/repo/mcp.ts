@@ -385,15 +385,18 @@ export async function mcpCallsHaveReason(db: Db): Promise<boolean> {
 
 /**
  * One row per tool call: who, which tool, how it ended, why it did not answer (a code from
- * lib/mcp/call-reasons.ts, 24 Nov), how long, how many rows. Never the arguments or an error's message.
+ * lib/mcp/call-reasons.ts, 24 Nov), how long, how many rows — and, since 0083 (10 Dec, invariant 7's
+ * second exception), the arguments and the text Claude got back, verbatim. Never an error's message:
+ * a failure's `answer` is the sentence Claude was sent, not what was thrown.
  */
-export async function logCall(input: { actor: string; clientId: string | null; tool: string; outcome: CallOutcome; reason?: McpCallReason | null; ms: number; rows?: number | null }): Promise<void> {
+export async function logCall(input: { actor: string; clientId: string | null; tool: string; outcome: CallOutcome; reason?: McpCallReason | null; ms: number; rows?: number | null; args?: unknown; answer?: string | null }): Promise<void> {
   const ms = Math.max(0, Math.round(input.ms));
   await withDb(async (db) => {
     if (await mcpCallsHaveReason(db)) {
       await db.execute(sql`
-        insert into mcp_calls (actor, client_id, tool, outcome, reason, ms, rows)
-        values (${input.actor}, ${input.clientId}, ${input.tool}, ${input.outcome}, ${isMcpCallReason(input.reason) ? input.reason : null}, ${ms}, ${input.rows ?? null})
+        insert into mcp_calls (actor, client_id, tool, outcome, reason, ms, rows, args, answer)
+        values (${input.actor}, ${input.clientId}, ${input.tool}, ${input.outcome}, ${isMcpCallReason(input.reason) ? input.reason : null}, ${ms}, ${input.rows ?? null},
+                ${input.args === undefined ? null : JSON.stringify(input.args)}::jsonb, ${input.answer ?? null})
       `);
     } else {
       await db.execute(sql`

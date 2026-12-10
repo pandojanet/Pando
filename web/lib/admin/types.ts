@@ -15,6 +15,7 @@ export type AdminResource =
   | "overview"
   | "proposals"
   | "mcp"
+  | "mcp_call"
   | "contributors"
   | "contributor"
   | "contributions"
@@ -1331,6 +1332,8 @@ export interface AdminResourceRows {
   audit: AuditRow[];
   proposals: ProposalsResult;
   mcp: McpAdminResult;
+  /* Null when the id names no call. */
+  mcp_call: McpCallDetail | null;
 }
 
 /** Pando MCP proposals (20 Nov): what an agent proposed, waiting for an admin or decided. */
@@ -1439,10 +1442,16 @@ export interface McpAdminResult {
   reasons: Array<{ outcome: string; reason: string | null; calls: number; last_at: string }>;
   /** The period's slowest calls, slowest first. */
   slowest: Array<{ at: string; admin_user: string; tool: string; outcome: string; reason: string | null; ms: number }>;
-  /** The last 100 calls, newest first: who, which tool, how it ended and why, how long — never the arguments. */
-  recent: Array<{ at: string; admin_user: string; tool: string; outcome: string; reason: string | null; ms: number; rows: number | null }>;
+  /** The last 100 calls, newest first: who, which tool, how it ended and why, how long. What was asked and answered is `mcp_call`, one at a time. */
+  recent: Array<{ id: number; at: string; admin_user: string; tool: string; outcome: string; reason: string | null; ms: number; rows: number | null }>;
   /** The switch's last flips, newest first. */
   history: Array<{ at: string; by: string; on: boolean }>;
+}
+
+/** One Pando MCP call's arguments and the text sent back, verbatim (0083, 10 Dec); both null for a call logged before. */
+export interface McpCallDetail {
+  args: Record<string, unknown> | null;
+  answer: string | null;
 }
 
 /* Every resource has a row type, and every row type a resource. */
