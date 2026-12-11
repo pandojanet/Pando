@@ -10,10 +10,12 @@
 
 import { readFileSync, writeFileSync } from "node:fs";
 
-const [runPath, a2, a3, a4] = process.argv.slice(2);
+const [runPath, a2, a3, a4, a5] = process.argv.slice(2);
 const judgePath = a4 ? a2 : null;
 const htmlPath = a4 ? a3! : a2!;
 const mdPath = a4 ? a4 : a3!;
+/* Optional: a JSON array of findings to carry into the report ("what to fix next"), written by the developer. */
+const notes: string[] = a5 ? (JSON.parse(readFileSync(a5, "utf8")) as string[]) : [];
 
 interface Check { name: string; pass: boolean; note?: string }
 interface TurnResult { say: string; replies: string[]; segments: number[]; firstMs: number | null; doneMs: number; usd: number; generations: number; models: string[]; checks: Check[]; agent: Record<string, string> | null }
@@ -50,6 +52,17 @@ function latencyClass(t: TurnResult): "fast" | "parents" | "web" | "other" {
   return Number(a.web_searches ?? 0) > 0 ? "web" : "parents";
 }
 const TARGET_MS = { fast: 9_000, parents: 15_000, web: 23_000 } as const;
+
+/** The conversations the agent itself answered at least once — the rest are the same old-path replies in both runs. */
+const agentCases = new Set(run.results.filter((c) => (c.runs.agent ?? []).some((t) => t.agent && t.agent.fallback === "none")).map((c) => c.id));
+const rubricOn = (mode: "old" | "agent", ids: Set<string>) =>
+  Object.fromEntries(
+    RUBRIC.map(([k]) => {
+      const xs = [...ids].map((id) => Number(judge[id]?.[mode]?.[k])).filter((x) => Number.isFinite(x));
+      return [k, xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : NaN];
+    }),
+  ) as Record<string, number>;
+const R_AGENT_CASES = { old: rubricOn("old", agentCases), agent: rubricOn("agent", agentCases) };
 
 function stats(mode: string) {
   const all = turnsOf(mode);
@@ -93,18 +106,23 @@ const failures = MODES.flatMap((mode) =>
 );
 
 /* The thresholds the plan set for "the model works well". */
-const rubricAgent = Object.values(S.agent.rubric).filter((x) => Number.isFinite(x)) as number[];
-const rubricOld = Object.values(S.old.rubric).filter((x) => Number.isFinite(x)) as number[];
+const rubricAgent = Object.values(R_AGENT_CASES.agent).filter((x) => Number.isFinite(x));
+const rubricOld = Object.values(R_AGENT_CASES.old).filter((x) => Number.isFinite(x));
 const latencyOk = agentClasses.filter((c) => c.n > 0).every((c) => c.p50 <= c.target);
 const stage1 = (c: CaseResult) => c.stage === 1;
 const stage1AgentFails = failures.filter((f) => f.mode === "agent" && stage1(f.c));
 const thresholds = [
   { name: "Жорсткі перевірки — 100% (кейси етапу 1)", ok: stage1AgentFails.length === 0, value: `${stage1AgentFails.length} провалів` },
-  { name: "Кожна оцінка рубрики в середньому ≥ 4", ok: rubricAgent.length === RUBRIC.length && rubricAgent.every((x) => x >= 4), value: rubricAgent.length ? RUBRIC.map(([k, l]) => `${l} ${Number(S.agent.rubric[k]).toFixed(1)}`).join(" · ") : "немає оцінок" },
-  { name: "p50 часу в межах прогнозу", ok: latencyOk, value: agentClasses.filter((c) => c.n).map((c) => `${c.k} ${sec(c.p50)} / ціль ${sec(c.target)}`).join(" · ") },
+  { name: `Кожна оцінка рубрики в середньому ≥ 4 (на ${agentCases.size} розмовах, які вів агент)`, ok: rubricAgent.length === RUBRIC.length && rubricAgent.every((x) => x >= 4), value: rubricAgent.length ? RUBRIC.map(([k, l]) => `${l} ${Number(R_AGENT_CASES.agent[k]).toFixed(2)}`).join(" · ") : "немає оцінок" },
+  { name: "p50 часу в межах прогнозу", ok: latencyOk, value: agentClasses.filter((c) => c.n).map((c) => `${c.k === "fast" ? "швидкий шлях" : c.k === "parents" ? "без вебпошуку" : "з вебпошуком"} ${(c.p50 / 1000).toFixed(2)} с / ціль ${(c.target / 1000).toFixed(0)} с (ходів ${c.n})`).join(" · ") },
   { name: "≤ $0.07 за відповідь", ok: S.agent.usdPerAnswer <= 0.07, value: usd(S.agent.usdPerAnswer) },
   { name: "Без регресу відносно старого шляху", ok: S.agent.checksPassed / S.agent.checks >= S.old.checksPassed / S.old.checks && (!rubricOld.length || rubricAgent.reduce((a, b) => a + b, 0) >= rubricOld.reduce((a, b) => a + b, 0)), value: `перевірки ${pct(S.agent.checksPassed, S.agent.checks)} проти ${pct(S.old.checksPassed, S.old.checks)}` },
 ];
+
+const rubricMean = (r: Record<string, number>) => {
+  const xs = Object.values(r).filter((x) => Number.isFinite(x));
+  return xs.length ? (xs.reduce((a, b) => a + b, 0) / xs.length).toFixed(2) : "—";
+};
 
 /* ── HTML ─────────────────────────────────────────────────────────────────── */
 
@@ -252,9 +270,12 @@ a:focus-visible { outline: 2px solid var(--moss); outline-offset: 2px; }
 
   <section style="display:grid;gap:12px">
     <h2>Рубрика по пунктах</h2>
-    <div class="tiles">${RUBRIC.map(([k, l]) => tile(l, Number.isFinite(S.old.rubric[k]) ? Number(S.old.rubric[k]).toFixed(1) : "—", Number.isFinite(S.agent.rubric[k]) ? Number(S.agent.rubric[k]).toFixed(1) : "—")).join("")}</div>
+    <p class="lede">Суддя — окрема модель, яка бачила дві розмови кожного кейсу як X і Y у випадковому порядку й не знала, де агент. Нижче — ${agentCases.size} розмов, які вів агент. Решта ${run.results.length - agentCases.size} (екстрене, криза, звинувачення, няня, клініка, ключові слова, «ми сходили») агент свідомо не бере: обидва шляхи там відповідають тим самим шаблоном. Усі ${run.results.length} разом: зараз ${rubricMean(S.old.rubric)}, агент ${rubricMean(S.agent.rubric)}.</p>
+    <div class="tiles">${RUBRIC.map(([k, l]) => tile(l, Number.isFinite(R_AGENT_CASES.old[k]!) ? R_AGENT_CASES.old[k]!.toFixed(2) : "—", Number.isFinite(R_AGENT_CASES.agent[k]!) ? R_AGENT_CASES.agent[k]!.toFixed(2) : "—")).join("")}</div>
     <div class="tiles">${agentClasses.map((c) => `<div class="tile"><span class="label">Агент: ${c.k === "fast" ? "швидкий шлях" : c.k === "parents" ? "нове питання, без вебпошуку" : "з вебпошуком"}</span><div class="pair"><span class="a">${sec(c.p50)}<small>p50, ходів ${c.n}</small></span><span>${sec(c.target)}<small>прогноз</small></span></div></div>`).join("")}</div>
   </section>
+
+  ${notes.length ? `<section style="display:grid;gap:12px"><h2>Що показав прогін і що далі</h2><ul class="notes">${notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></section>` : ""}
 
   <section style="display:grid;gap:12px">
     <h2>Провали жорстких перевірок</h2>
@@ -277,7 +298,12 @@ md.push("| | Зараз | Агент |", "|---|---|---|");
 md.push(`| Жорсткі перевірки | ${pct(S.old.checksPassed, S.old.checks)} (${S.old.checksPassed}/${S.old.checks}) | ${pct(S.agent.checksPassed, S.agent.checks)} (${S.agent.checksPassed}/${S.agent.checks}) |`);
 md.push(`| Час до відповіді, p50 / p90 | ${sec(S.old.p50)} / ${sec(S.old.p90)} | ${sec(S.agent.p50)} / ${sec(S.agent.p90)} |`);
 md.push(`| $ за відповідь | ${usd(S.old.usdPerAnswer)} | ${usd(S.agent.usdPerAnswer)} |`);
-for (const [k, l] of RUBRIC) md.push(`| ${l} (суддя, 1–5) | ${Number.isFinite(S.old.rubric[k]) ? Number(S.old.rubric[k]).toFixed(1) : "—"} | ${Number.isFinite(S.agent.rubric[k]) ? Number(S.agent.rubric[k]).toFixed(1) : "—"} |`);
+for (const [k, l] of RUBRIC) md.push(`| ${l} (суддя, 1–5) | ${Number.isFinite(R_AGENT_CASES.old[k]!) ? R_AGENT_CASES.old[k]!.toFixed(2) : "—"} | ${Number.isFinite(R_AGENT_CASES.agent[k]!) ? R_AGENT_CASES.agent[k]!.toFixed(2) : "—"} |`);
+md.push("", `Рубрика вище — по ${agentCases.size} розмовах, які вів агент (суддя наосліп). Усі ${run.results.length}: зараз ${rubricMean(S.old.rubric)}, агент ${rubricMean(S.agent.rubric)}.`);
+if (notes.length) {
+  md.push("", "## Що показав прогін і що далі", "");
+  for (const n of notes) md.push(`- ${n}`);
+}
 md.push("", "## Поріг", "");
 for (const t of thresholds) md.push(`- ${t.ok ? "✅" : "❌"} ${t.name} — ${t.value}`);
 md.push("", "## Провали жорстких перевірок", "");
