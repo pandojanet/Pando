@@ -244,5 +244,25 @@ console.log("\n=== a thanks from somebody Pando knows (5 Nov) ===");
       /export const THANKS_REPLY = "You're welcome\. Text me anytime you need something local\.";/.test(replies));
 }
 
+console.log("\n=== a short follow-up to the answer just sent (11 Dec) ===");
+{
+  const P = "+16265550031";
+  ok("no turn yet: not a follow-up", !b.quickFollowUp(P, { body: "where is it?" }));
+  await b.oneAtATime(P, async () => "answered");
+  ok("a short text right after a turn is one", b.quickFollowUp(P, { body: "where is it?" }));
+  ok("…not a long one", !b.quickFollowUp(P, { body: "x".repeat(b.FOLLOWUP_MAX_CHARS + 1) }));
+  ok("…not a picture", !b.quickFollowUp(P, { body: "this one?", media: picture }));
+  ok("…not an empty text", !b.quickFollowUp(P, { body: "   " }));
+  ok("…and not after the window", !b.quickFollowUp(P, { body: "where is it?" }, Date.now() + b.FOLLOWUP_WINDOW_MS + 1));
+  const Q = "+16265550032";
+  await b.oneAtATime(Q, async () => "answered");
+  b.endTurns(Q);
+  ok("DELETE or STOP forgets the last turn", !b.quickFollowUp(Q, { body: "where is it?" }));
+  ok("a burst can close sooner", b.BURST_QUIET_FOLLOWUP_MS < b.BURST_QUIET_MS);
+  ok("the pipeline uses it only while the agent is on",
+    /const quick = quickFollowUp\(message\.from, part\) && \(await agentEnabled\(\)\);/.test(inbound) &&
+      /gatherBurst\(message\.from, part, quick \? \{ quietMs: BURST_QUIET_FOLLOWUP_MS, maxMs: BURST_MAX_MS \} : undefined\)/.test(inbound));
+}
+
 console.log(`\n  ${pass} checks passed${fail ? `, ${fail} FAILED` : ""}.`);
 if (fail) process.exit(1);

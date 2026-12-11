@@ -44,6 +44,12 @@ export interface AgentExchange {
   /** Held for a person or not sent: its text is not shown, so nothing builds on an unsent answer. */
   held: boolean;
   state: AgentState | null;
+  /**
+   * This reply, sent, offered to ask parents nearby (`next_step = 'offer_blast'`, set by the agent and by
+   * the old path alike), so the offer is made once a conversation. A yes sets it back to `none` and starts
+   * an Ask, which `recentAsks` reports instead.
+   */
+  offeredAsk: boolean;
 }
 
 /**
@@ -57,7 +63,7 @@ export async function agentConversation(phone: string): Promise<AgentExchange[]>
     const out = await rows(
       db,
       sql`
-        select a.question_text, a.answer_text, a.status, a.hold_reason, a.created_at,
+        select a.question_text, a.answer_text, a.status, a.hold_reason, a.created_at, a.next_step,
                to_jsonb(a) -> 'agent_state' as agent_state
           from answers a
          where a.phone = ${phone} and a.created_at > now() - make_interval(days => ${AGENT_DAYS}::int)
@@ -75,6 +81,7 @@ export async function agentConversation(phone: string): Promise<AgentExchange[]>
           answer: !held && row.answer_text ? String(row.answer_text) : null,
           held,
           state: held ? null : readAgentState(row.agent_state),
+          offeredAsk: !held && row.next_step === "offer_blast",
         };
       })
       .filter((x) => x.question)

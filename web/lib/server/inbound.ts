@@ -147,7 +147,7 @@ import { deleteParentByPhone } from "@/lib/server/repo/parent-delete";
 import { leadingYesOrNo, yesOrNo } from "@/lib/thanks";
 import { MEDIA_REJECTED, mediaConfirmCard, mediaConfirmSms, mediaFailureReason, mediaFailureSms, mediaUrls, type InboundMedia } from "@/lib/media-note";
 import { deleteTwilioMedia, readInboundMedia, reviseReadBack } from "@/lib/server/media-note";
-import { ACKNOWLEDGEMENT, burstOpen, combineBurst, endTurns, gatherBurst, oneAtATime, splitBurst } from "@/lib/inbound-burst";
+import { ACKNOWLEDGEMENT, BURST_MAX_MS, BURST_QUIET_FOLLOWUP_MS, burstOpen, combineBurst, endTurns, gatherBurst, oneAtATime, quickFollowUp, splitBurst } from "@/lib/inbound-burst";
 import { createMediaNote, endMediaNote, endMediaNotesWhere, pendingMediaNote, reviseMediaNote } from "@/lib/server/repo/media-notes";
 import { DIGEST_OFF_REPLY, DIGEST_ON_REPLY, digestCommand, localParts } from "@/lib/digest";
 import { setDigestConsent } from "@/lib/server/repo/digest";
@@ -4036,7 +4036,11 @@ export async function handleInboundMessage(
   }
   if (keyword !== null) return handleOne(message);
   if (tap === true && !burstOpen(message.from)) return oneAtATime(message.from, () => handleOne(message));
-  const parts = await gatherBurst(message.from, { body: message.body, channel: message.channel, media: message.media });
+  const part = { body: message.body, channel: message.channel, media: message.media };
+  /* A short follow-up to the answer just sent closes after 2 s, not 5 (11 Dec, agent plan) — while the agent is on. */
+  const quick = quickFollowUp(message.from, part) && (await agentEnabled());
+  if (quick) console.info("[sms:inbound] quick follow-up", { quiet_ms: BURST_QUIET_FOLLOWUP_MS });
+  const parts = await gatherBurst(message.from, part, quick ? { quietMs: BURST_QUIET_FOLLOWUP_MS, maxMs: BURST_MAX_MS } : undefined);
   if (!parts) return;
   /* A bare reply leading the burst is its own turn; texts that only thank are set aside (`splitBurst`). */
   const { reply, rest } = splitBurst(parts);

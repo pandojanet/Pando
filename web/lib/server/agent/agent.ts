@@ -111,6 +111,8 @@ async function buildContext(input: { conversation: AgentExchange[]; person: Cold
   ]);
   const askable = home.near && home.near.length > 0 ? await askablePeopleNear({ near: home.near, askerId: person.person_id, marketId: person.market_id }) : 0;
   const last = [...conversation].reverse().find((c) => !c.held) ?? null;
+  /* Offered once a conversation (11 Dec, the first report: every reply ended on it). */
+  const offeredAsk = conversation.some((c) => c.offeredAsk);
   const data: AgentContextData = {
     now: input.nowLong,
     market: `${m.city}, ${m.stateName}`,
@@ -123,7 +125,8 @@ async function buildContext(input: { conversation: AgentExchange[]; person: Cold
     digest: digest
       ? { date: digest.editionDate, items: digest.items.map((i, n) => ({ n: n + 1, title: i.title, when: i.when_text, place: i.place, price: i.price ?? null })) }
       : null,
-    canAskParents: askable >= MIN_ASKABLE_NEAR && asked.length === 0,
+    canAskParents: askable >= MIN_ASKABLE_NEAR && asked.length === 0 && !offeredAsk,
+    askOffered: offeredAsk,
     asked,
   };
   return data;
@@ -310,7 +313,7 @@ export async function runAgentTurn(input: {
         const tidied = tidyReply(raw);
         const text = toGsm7(tidied) ?? tidied;
         const refs = Array.isArray(args.offered_refs) ? args.offered_refs.filter((r): r is string => typeof r === "string" && reg.items.has(r)) : [];
-        const guard = checkReply(text, reg.urls(), GUARD);
+        const guard = checkReply(text, reg.urls(), GUARD, { canAskParents: ctx.canAskParents });
         meta.flags = guard.flags;
         let fix: string | null = null;
         if (guard.ok && statesFacts(text, refs.length) && rewriteLeft > 0) {

@@ -30,7 +30,9 @@ export type GuardFlag =
   /** Says it has asked or texted somebody — only Pando's team sends an Ask, after a yes. */
   | "claims_contact"
   /** Promises a callback, a reminder or a booking — not built yet. */
-  | "promises_later";
+  | "promises_later"
+  /** Offers to ask parents nearby when this turn may not: offered already, an Ask out, or nobody near to ask. */
+  | "ask_unavailable";
 
 export interface GuardHelpers {
   hasContactDetail: (text: string) => boolean;
@@ -65,7 +67,17 @@ export function endsOnAskOffer(text: string): boolean {
   const sentences = text.trim().split(/(?<=[.!?])\s+/).filter(Boolean);
   const lastQ = sentences.map((s, i) => ({ s, i })).filter(({ s }) => /\?$/.test(s)).pop();
   if (!lastQ || lastQ.i < sentences.length - 2) return false;
-  return /\b(ask|check with)\b[^?]*\b(parents|families|moms|dads)\b/i.test(lastQ.s);
+  return ASK_PARENTS.test(lastQ.s);
+}
+
+const ASK_PARENTS = /\b(ask|check with)\b[^?]*\b(parents|families|moms|dads)\b/i;
+
+/** A question anywhere in the reply that offers to ask other parents, last or not. */
+export function offersToAskParents(text: string): boolean {
+  return text
+    .trim()
+    .split(/(?<=[.!?])\s+/)
+    .some((s) => /\?$/.test(s) && ASK_PARENTS.test(s));
 }
 
 /** "I've asked…", "I texted…": Pando claiming to have reached somebody. */
@@ -102,7 +114,13 @@ export interface GuardResult {
 }
 
 /** Every check, on the text that would be sent. */
-export function checkReply(text: string, allowedUrls: readonly string[], h: GuardHelpers): GuardResult {
+export function checkReply(
+  text: string,
+  allowedUrls: readonly string[],
+  h: GuardHelpers,
+  /** Whether this turn may offer to ask parents nearby; unset checks nothing about it. */
+  opts: { canAskParents?: boolean } = {},
+): GuardResult {
   const flags: GuardFlag[] = [];
   const trimmed = text.trim();
   const plan = h.plan(trimmed || " ");
@@ -116,6 +134,7 @@ export function checkReply(text: string, allowedUrls: readonly string[], h: Guar
   if (trimmed && plan.encoding !== "gsm7") flags.push("not_gsm");
   if (CLAIMS_CONTACT.test(trimmed)) flags.push("claims_contact");
   if (PROMISES_LATER.test(trimmed)) flags.push("promises_later");
+  if (opts.canAskParents === false && offersToAskParents(trimmed)) flags.push("ask_unavailable");
   return { ok: flags.length === 0, flags, segments: plan.segments };
 }
 
@@ -130,4 +149,5 @@ export const FLAG_REASON: Readonly<Record<GuardFlag, string>> = {
   not_gsm: "The reply uses characters a plain text message cannot carry (emoji or special symbols); use plain characters.",
   claims_contact: "The reply says Pando asked, texted or contacted somebody; it has not, so do not say so.",
   promises_later: "The reply promises a callback, reminder or booking; Pando cannot do that yet, so do not offer it.",
+  ask_unavailable: "The reply offers to ask other parents, which cannot be offered now (already offered in this conversation, already asked, or nobody nearby to ask); leave that offer out.",
 };

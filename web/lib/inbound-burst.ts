@@ -36,6 +36,16 @@ export type BurstPart = { body: string; channel?: "rcs" | "sms"; media?: Inbound
 export const BURST_QUIET_MS = 5_000;
 /** Someone texting line after line is still answered within this of their first. */
 export const BURST_MAX_MS = 20_000;
+/**
+ * A short follow-up to an answer Pando just sent ("where is it?", "how much?") waits this long instead
+ * (11 Dec, docs/plans/2026-12-11-pando-agent.md, "Швидкість"): it is a whole thought far more often than
+ * the first line of a longer one.
+ */
+export const BURST_QUIET_FOLLOWUP_MS = 2_000;
+/** "Just sent": the number's last turn ended within this. */
+export const FOLLOWUP_WINDOW_MS = 5 * 60_000;
+/** "Short": a line a parent types as a follow-up, with no picture or voice note. */
+export const FOLLOWUP_MAX_CHARS = 80;
 
 /* The same order a single message's media is picked in (`inboundMediaFrom`): words first. */
 const MEDIA_RANK: Record<InboundMedia["kind"], number> = { voice: 0, image: 1, file: 2 };
@@ -115,6 +125,20 @@ export function combineBurst(parts: BurstPart[]): {
 }
 
 const turns = new Map<string, Promise<unknown>>();
+/* When each number's last turn ended, in memory like the bursts; an entry past the window is dropped. */
+const turnEnded = new Map<string, number>();
+
+/** Whether this message is a short follow-up to the answer Pando just sent to this number. */
+export function quickFollowUp(from: string, part: BurstPart, now = Date.now()): boolean {
+  const ended = turnEnded.get(from);
+  if (ended === undefined) return false;
+  if (now - ended > FOLLOWUP_WINDOW_MS) {
+    turnEnded.delete(from);
+    return false;
+  }
+  const words = part.body.trim();
+  return !part.media && words.length > 0 && words.length <= FOLLOWUP_MAX_CHARS;
+}
 /* Bumped by `endTurns`: a turn queued before it does not run. */
 const generation = new Map<string, number>();
 
@@ -128,7 +152,9 @@ const generation = new Map<string, number>();
 export async function oneAtATime<T>(from: string, run: () => Promise<T>): Promise<T | undefined> {
   const before = turns.get(from) ?? Promise.resolve();
   const gen = generation.get(from) ?? 0;
-  const mine = before.catch(() => undefined).then(() => ((generation.get(from) ?? 0) === gen ? run() : undefined));
+  const mine = before
+    .catch(() => undefined)
+    .then(() => ((generation.get(from) ?? 0) === gen ? run().finally(() => turnEnded.set(from, Date.now())) : undefined));
   const tail = mine.catch(() => undefined);
   turns.set(from, tail);
   try {
@@ -148,6 +174,7 @@ export async function oneAtATime<T>(from: string, run: () => Promise<T>): Promis
  */
 export function endTurns(from: string): string[] {
   generation.set(from, (generation.get(from) ?? 0) + 1);
+  turnEnded.delete(from);
   const burst = open.get(from);
   open.delete(from);
   return burst ? burst.parts.flatMap((p) => (p.media ? [p.media.url] : [])) : [];
