@@ -471,9 +471,10 @@ console.log("\n=== a sensitive question over SMS gets what the web D1 flow gives
   /* The second recording: the model read an allegation as an offer, and the
      parent was asked for "ages, cost, whether you'd recommend it". */
   const nonQuestion = src.indexOf("const unreadable =");
-  /* 28 Oct audit: an offer the rules find ordinary is not escalated on the model's flag alone. */
+  /* 28 Oct audit: an offer the rules find ordinary is not escalated on the model's flag alone. 12 Dec: nor a
+     reply inside a conversation the agent answered with care (`carried`) — the rules still decide first. */
   const guard = src.lastIndexOf(
-    'reading.intent === "contribute" && ruled === "ordinary" ? ruled : escalateSensitivity(ruled, reading.sensitive)',
+    '(reading.intent === "contribute" || carried) && ruled === "ordinary" ? ruled : escalateSensitivity(ruled, reading.sensitive)',
     nonQuestion,
   );
   ok(

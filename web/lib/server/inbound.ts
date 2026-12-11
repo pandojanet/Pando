@@ -2202,8 +2202,14 @@ async function routeStep({ from, body, person, attached, answeredSomething, clar
        an allegation or a health worry is caught by the rules, which still
        decide first. */
     const ruled = classifyDemand(body, null);
+    /* A reply inside a conversation the agent answered with care (12 Dec — "Just planning ahead" after
+       Janet's Christmas Eve question met the crisis list): the model's flag alone does not lift it when
+       no rule and no medical word reads it (`agentMayAnswer`); the agent's door below answers it with
+       the same care. With the agent off, or anything a rule reads, nothing changes. */
+    const careBefore = person && ruled === "ordinary" && reading.sensitive ? await lastAgentCare(from) : null;
+    const carried = careBefore !== null && agentMayAnswer(body, true, careBefore) !== null && (await agentEnabled(from));
     const urgent =
-      reading.intent === "contribute" && ruled === "ordinary" ? ruled : escalateSensitivity(ruled, reading.sensitive);
+      (reading.intent === "contribute" || carried) && ruled === "ordinary" ? ruled : escalateSensitivity(ruled, reading.sensitive);
     if (urgent === "high_stakes" || urgent === "named_allegation") {
       traceSensitive();
       if (person) {
@@ -2255,7 +2261,9 @@ async function routeStep({ from, body, person, attached, answeredSomething, clar
       reading.intent === "answer_blast");
   if (agentChats && person && (await agentEnabled(from)) && !(reading.intent === "answer_blast" && (await askedRecently(from)))) {
     const forSelf = reading.for_whom === "self" || (reading.for_whom !== "child" && person.profile.children_declined === true);
-    if (await agentAnswer({ from, body, person, intent: reading.intent, standalone: reading.standalone ?? null, forSelf })) {
+    /* Inside a conversation answered with care, the same care (12 Dec, stage 3). */
+    const care = await lastAgentCare(from);
+    if (await agentAnswer({ from, body, person, intent: reading.intent, standalone: reading.standalone ?? null, forSelf, care })) {
       if (pending) await closeQuestion(pending.id, "resolved");
       return;
     }

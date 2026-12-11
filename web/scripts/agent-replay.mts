@@ -83,7 +83,9 @@ async function say(phone: string, body: string): Promise<{ out: LabMsg[]; firstM
     /* Done when the lab is idle for this phone for 2.5 s (a turn can send twice, a keyword gets Twilio's reply). */
     if (!now.busy) idleSince ??= Date.now();
     else idleSince = null;
-    if (idleSince && Date.now() - idleSince > 2500 && Date.now() - t0 > 6500) break;
+    /* …and a reply has come, or 60 s have passed with none (a keyword gets Twilio's at once; a slow turn's
+       reply must not land in the next turn's window — A7, 12 Dec). */
+    if (idleSince && Date.now() - idleSince > 2500 && Date.now() - t0 > 6500 && (outs.length > 0 || Date.now() - t0 > 60_000)) break;
     if (Date.now() - t0 > 90_000) break;
   }
   const end = Date.now();
