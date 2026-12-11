@@ -125,6 +125,16 @@ Admin pieces for Pando MCP — 20 Nov: `Toggle` (`components/admin/kit.tsx`, a r
 `web/lib/server/repo/pending-question.ts` — the turns themselves
                        (`drizzle/0035`), the only place SMS conversation text
                        is kept.
+`web/lib/server/agent/` — the conversational agent (11 Dec, behind `app_settings.pando_agent`):
+                       `agent.ts` (`runAgentTurn` — the loop, reviewer, fallback;
+                       `agentAnswer` — queue, state, send), `tools.ts` (`AGENT_TOOLS`,
+                       `TurnRegistry` refs p1/w1/e1/g1, the four lookups). Pure halves:
+                       `web/lib/agent-voice.ts` (`AGENT_SYSTEM`, `JANET_EXAMPLES`,
+                       `renderContext`, `readAgentState`) and `web/lib/agent-guard.ts`
+                       (`checkReply`, `tidyReply`, `endsOnAskOffer`, `questionCount`).
+                       Rows: `web/lib/server/repo/agent.ts` (`agentEnabled`,
+                       `agentConversation`, `saveAgentState`, `upcomingEvents`).
+                       Test-case run: `web/scripts/agent-replay.mts` + `agent-cases.json`.
 `web/lib/server/web-search.ts` — what is generally known about a question,
                        from the open web. Public labels only, never a person,
                        never for a question about care, off by default.

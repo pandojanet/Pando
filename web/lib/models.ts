@@ -19,6 +19,11 @@ export const MODELS = {
   fast: "claude-haiku-5-5",
   /** The Deep Dive's report and its deep search. */
   deep: "claude-sonnet-5-5",
+  /**
+   * The conversational agent's turn (11 Dec, docs/plans/2026-12-11-pando-agent.md — proposed, Janet to
+   * decide; behind `app_settings.pando_agent`). Its reviewer and its small talk run on `fast`.
+   */
+  agent: "claude-sonnet-5-5",
 } as const;
 
 export type ModelRole = keyof typeof MODELS;

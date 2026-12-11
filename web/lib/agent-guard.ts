@@ -1,0 +1,133 @@
+/**
+ * What an agent's reply may not do, checked in code before it is sent (11 Dec,
+ * docs/plans/2026-12-11-pando-agent.md, A3).
+ *
+ * Only what is beyond argument — a phone number, a link Pando never saw, a promise Pando cannot keep, a
+ * reply too long to be a text. Style is the model's and the reviewer's; these are the lines a model
+ * that is having a bad turn must not be able to cross, so they are rules, not a prompt.
+ *
+ * Each check returns an enum flag, never the words (invariant 7): the flags are what the log, the trace
+ * and the test report carry.
+ *
+ * Pure and import-free; the SMS helpers are passed in (`GuardHelpers`) so `test:agent-guard` runs on node.
+ */
+
+export type GuardFlag =
+  /** Nothing to send. */
+  | "empty"
+  /** A phone number or an email (invariant 13, and nobody's contact details go out in an answer). */
+  | "contact_detail"
+  /** A link that no tool returned. */
+  | "unknown_url"
+  /** Longer than an SMS reply may be. */
+  | "too_long"
+  /** More than one question — one ask per message, so a "yes" means one thing. */
+  | "many_questions"
+  /** Headings, bullets or bold: a text message, not a document. */
+  | "markdown"
+  /** A character GSM-7 cannot carry, after normalising. */
+  | "not_gsm"
+  /** Says it has asked or texted somebody — only Pando's team sends an Ask, after a yes. */
+  | "claims_contact"
+  /** Promises a callback, a reminder or a booking — not built yet. */
+  | "promises_later";
+
+export interface GuardHelpers {
+  hasContactDetail: (text: string) => boolean;
+  /** `planSegments(text)`: its encoding and how many segments it takes. */
+  plan: (text: string) => { encoding: "gsm7" | "ucs2"; segments: number };
+}
+
+/** At most this many characters in one reply: five GSM segments, the answer budget's ceiling. */
+export const AGENT_MAX_CHARS = 700;
+
+/** Only Pando's own pages may be linked without a tool having returned them. */
+const OWN_LINK = /^https?:\/\/(www\.)?pando\.is(\/|$)/i;
+
+/** The links in a text, as written. */
+export function linksIn(text: string): string[] {
+  return [...text.matchAll(/\b(?:https?:\/\/|www\.)[^\s)>\]]+/gi)].map((m) => m[0].replace(/[.,;:!?]+$/, ""));
+}
+
+const fold = (url: string) => url.toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/+$/, "");
+
+/** Questions in a text: sentences ending in "?" (a "?" inside a quoted name is not a question to the parent). */
+export function questionCount(text: string): number {
+  return (text.match(/\?(?=\s|$)/g) ?? []).length;
+}
+
+/**
+ * "Shall I ask a few parents nearby?" — the reply's one question is the offer to ask other parents, and
+ * it comes last: as the last sentence, or followed only by a short line that asks nothing ("I'll leave
+ * your names out." — Janet's own wording, 10 Dec). The yes that follows then means that offer.
+ */
+export function endsOnAskOffer(text: string): boolean {
+  const sentences = text.trim().split(/(?<=[.!?])\s+/).filter(Boolean);
+  const lastQ = sentences.map((s, i) => ({ s, i })).filter(({ s }) => /\?$/.test(s)).pop();
+  if (!lastQ || lastQ.i < sentences.length - 2) return false;
+  return /\b(ask|check with)\b[^?]*\b(parents|families|moms|dads)\b/i.test(lastQ.s);
+}
+
+/** "I've asked…", "I texted…": Pando claiming to have reached somebody. */
+const CLAIMS_CONTACT = /\b(I'?ve|I have|I just|I)\s+(asked|texted|messaged|contacted|emailed|called|reached out to)\b/i;
+/** "I'll text you at 9.35", "I'll remind you", "I've booked": promises nothing yet keeps. */
+const PROMISES_LATER = /\b(I'?ll|I will|I'm going to)\s+(text you|message you|get back to you|remind you|send you a reminder|book|reserve|sign (you|him|her|them) up)\b|\b(I'?ve|I have)\s+(booked|reserved|signed)\b/i;
+
+/** Markdown a text message should not carry: a heading, a bullet line, bold or a numbered list of three or more. */
+function looksLikeMarkdown(text: string): boolean {
+  if (/^\s{0,3}#{1,6}\s/m.test(text)) return true;
+  if (/\*\*[^*]+\*\*|__[^_]+__/.test(text)) return true;
+  if ((text.match(/^\s*[-*•]\s+/gm) ?? []).length >= 2) return true;
+  if ((text.match(/^\s*\d+[.)]\s+/gm) ?? []).length >= 3) return true;
+  return false;
+}
+
+/**
+ * Tidy what a model wrote into a text: trim, no more than one blank line, no trailing spaces, and the
+ * markdown a model sometimes adds by habit (bold) taken off — the words are never changed.
+ */
+export function tidyReply(text: string): string {
+  return text
+    .replace(/\r\n/g, "\n")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+export interface GuardResult {
+  ok: boolean;
+  flags: GuardFlag[];
+  segments: number;
+}
+
+/** Every check, on the text that would be sent. */
+export function checkReply(text: string, allowedUrls: readonly string[], h: GuardHelpers): GuardResult {
+  const flags: GuardFlag[] = [];
+  const trimmed = text.trim();
+  const plan = h.plan(trimmed || " ");
+  if (!trimmed) flags.push("empty");
+  if (trimmed && h.hasContactDetail(trimmed)) flags.push("contact_detail");
+  const allowed = new Set(allowedUrls.map(fold));
+  if (linksIn(trimmed).some((u) => !OWN_LINK.test(u.startsWith("http") ? u : `https://${u}`) && !allowed.has(fold(u)))) flags.push("unknown_url");
+  if (trimmed.length > AGENT_MAX_CHARS) flags.push("too_long");
+  if (questionCount(trimmed) > 1) flags.push("many_questions");
+  if (looksLikeMarkdown(trimmed)) flags.push("markdown");
+  if (trimmed && plan.encoding !== "gsm7") flags.push("not_gsm");
+  if (CLAIMS_CONTACT.test(trimmed)) flags.push("claims_contact");
+  if (PROMISES_LATER.test(trimmed)) flags.push("promises_later");
+  return { ok: flags.length === 0, flags, segments: plan.segments };
+}
+
+/** What each flag tells the model when it is asked to rewrite (the reason, in a sentence). */
+export const FLAG_REASON: Readonly<Record<GuardFlag, string>> = {
+  empty: "The reply was empty.",
+  contact_detail: "The reply contains a phone number or an email address; Pando never sends contact details.",
+  unknown_url: "The reply contains a link that no tool returned; leave links out.",
+  too_long: `The reply is too long for a text; keep it under ${AGENT_MAX_CHARS} characters, ideally under 320.`,
+  many_questions: "The reply asks more than one question; keep only the one that matters most, at the end.",
+  markdown: "The reply uses headings, bullets or bold; write it as plain sentences, like a text.",
+  not_gsm: "The reply uses characters a plain text message cannot carry (emoji or special symbols); use plain characters.",
+  claims_contact: "The reply says Pando asked, texted or contacted somebody; it has not, so do not say so.",
+  promises_later: "The reply promises a callback, reminder or booking; Pando cannot do that yet, so do not offer it.",
+};

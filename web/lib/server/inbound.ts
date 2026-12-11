@@ -38,6 +38,8 @@ import { familyInterestsFor, forgetMemory, foldMemory, memoryFor } from "@/lib/s
 import { FEEDBACK_THANKS, PICK_WHILE_OFF_SMS, detailsSms, outOfRangeSms, pickReplySms, picksOutOfRange, readFeedback, readFeedbackPhrase, readPicks, reminderDeclinedSms, type PickOutcome } from "@/lib/digest-followup";
 import { clearPick, digestIsOn, lastDetailsItem, lastDigestSent, lastOutboundTemplates, markDetailsShown, recordFeedback, repeatsOfLastOutbound, togglePick } from "@/lib/server/repo/digest-followup";
 import { privateIn, touchesInterest } from "@/lib/conversation-memory";
+import { agentAnswer } from "@/lib/server/agent/agent";
+import { agentEnabled } from "@/lib/server/repo/agent";
 
 import { deepDiveFamily, earlierExchangesFor, finishDeepDive, lastExchangeFor, lastQuestionFor, mayOfferDeepDive, recordDeepDiveOffer } from "@/lib/server/repo/deep-dives";
 import { voiceAnswer, voiceConfigured } from "@/lib/server/answer-voice";
@@ -2007,6 +2009,18 @@ async function openQuestionStep({ from, body, person, attached, answeredSomethin
         (answerMentionsCaregiver(body) && !careBefore);
       if (!newSubject) {
         console.info("[sms:inbound] asked for more", { answers: prior.texts.length });
+        /* The agent (11 Dec, behind `pando_agent`) answers "tell me more about the first one" from what it
+           offered (`answers.agent_state`) — never after a care or sensitive answer, which a person reads. */
+        if (
+          person &&
+          !careBefore &&
+          prior.holdReason !== "sensitive" &&
+          prior.holdReason !== "caregiver" &&
+          (await agentEnabled()) &&
+          (await agentAnswer({ from, body, person, intent: "ask_recommendation", standalone: null, forSelf: person.profile.children_declined === true }))
+        ) {
+          return HANDLED;
+        }
         await answerQuestion({
           from,
           body: prior.question,
@@ -2216,6 +2230,32 @@ async function routeStep({ from, body, person, attached, answeredSomething, clar
         templateVersion: SMS_TEMPLATE_VERSION,
       });
       console.info("[sms:inbound] sensitive non-question", { intent: reading.intent, class: urgent });
+      return;
+    }
+  }
+
+  /**
+   * The conversational agent's first door (11 Dec, docs/plans/2026-12-11-pando-agent.md, A4), behind
+   * `app_settings.pando_agent` — off unless an admin switched it on: small talk, an unclear message and a
+   * bare "yes" nobody asked for, mid-conversation. Everything above (keywords, a reply to something Pando
+   * asked, the emergency and allegation nets) has already run. A question takes the second door, at the
+   * end of this function, after the profile-first gates (25 Nov) — the access model is not the agent's to
+   * skip. When the agent cannot answer it returns false and the message goes on as before — never silence.
+   */
+  const agentChats =
+    person !== null &&
+    !person.created &&
+    !fromMedia &&
+    !exchange?.held &&
+    (reading.intent === "unclear" ||
+      reading.intent === "chitchat" ||
+      /* A bare "yes" read as a reply to an Ask nobody sent them (the lab, 11 Dec: "Yes" after "Want more
+         ideas for tomorrow?" met the introduction text). Somebody who was asked keeps the old path below. */
+      reading.intent === "answer_blast");
+  if (agentChats && person && (await agentEnabled()) && !(reading.intent === "answer_blast" && (await askedRecently(from)))) {
+    const forSelf = reading.for_whom === "self" || (reading.for_whom !== "child" && person.profile.children_declined === true);
+    if (await agentAnswer({ from, body, person, intent: reading.intent, standalone: reading.standalone ?? null, forSelf })) {
+      if (pending) await closeQuestion(pending.id, "resolved");
       return;
     }
   }
@@ -2591,6 +2631,28 @@ async function routeStep({ from, body, person, attached, answeredSomething, clar
       templateVersion: SMS_TEMPLATE_VERSION,
     });
     console.info("[sms:inbound] asked where it is for");
+    return;
+  }
+
+  /**
+   * The conversational agent's second door (11 Dec, A4): an ordinary question, once the gates above have
+   * had their say. Never care, a sensitive question or a follow-up to a held one — those are read by a
+   * person on the path below — and never a picture's or a voice note's words in stage 1. The agent gets the
+   * parent's own words and the classifier's rewrite beside them; false means the old path answers.
+   */
+  if (
+    person &&
+    profileNow &&
+    !fromMedia &&
+    reading.intent === "ask_recommendation" &&
+    !reading.sensitive &&
+    !followsHeld &&
+    !exchange?.held &&
+    !answerMentionsCaregiver(asked) &&
+    classifyDemand(asked, null) === "ordinary" &&
+    (await agentEnabled()) &&
+    (await agentAnswer({ from, body: rewritten ? body : asked, person: { ...person, profile: profileNow }, intent: reading.intent, standalone: rewritten, forSelf }))
+  ) {
     return;
   }
 

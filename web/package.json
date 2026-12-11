@@ -89,7 +89,8 @@
     "test:githooks": "node ../.githooks/pre-commit.test.mjs",
     "test:relay-live": "tsx scripts/test-relay-live.mts",
     "test:referral-live": "node scripts/test-referral-live.mjs",
-    "probe:web-search": "node --experimental-strip-types --no-warnings scripts/probe-web-search.mts"
+    "probe:web-search": "node --experimental-strip-types --no-warnings scripts/probe-web-search.mts",
+    "test:agent-guard": "node --experimental-strip-types --no-warnings scripts/test-agent-guard.mts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.3.0",

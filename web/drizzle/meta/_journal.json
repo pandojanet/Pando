@@ -582,6 +582,13 @@
       "when": 1795775105197,
       "tag": "0082_memory_interests",
       "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1797000000000,
+      "tag": "0083_agent_state",
+      "breakpoints": true
     }
   ]
 }

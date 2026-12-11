@@ -421,14 +421,25 @@ Janet протестувала SMS-асистента і надіслала до
   - `web/lib/conversation-memory.ts`;
   - `web/lib/sms-templates.ts` (`keywordThroughTwilio`).
 - SMS-лабораторія: `.chat-lab` (не в git, лише на машині розробника), порт 4545. Зупиняти лише через `bash .chat-lab/tmp/lab-stop.sh`.
+  - **На гілці:** `preview_start "pando-sms-lab-agent"` (обгортка `.chat-lab/start-agent.mjs` ставить `LAB_WEB=D:/pando/pando-agent/web`). У worktree `web/node_modules` — junction на `D:\pando\pando\web\node_modules`.
+  - **Лабораторія не перезавантажує код сама.** Після будь-якої зміни у `web/` її треба зупинити й запустити знову, інакше прогін тестує старий код.
+  - Міграція `0083` застосована **лише** до лабораторної PGlite (`migrate.mjs` з обома URL на `127.0.0.1:55432`). На прод — тільки з «так».
+- **Прогін звіту:**
+  - `cd web && node --experimental-strip-types scripts/agent-replay.mts --modes agent,old --out <json>` — лише лабораторія, ≈ 40 хв, близько $1–2 на виклики моделей;
+  - потім суддя: окремий субагент оцінює стенограми за рубрикою → `judge.json`; ключі API скрипти не читають;
+  - потім `scripts/agent-report.mts <json> <judge.json> <out.html> <out.md>`.
 
 | Дата | Що | Стан |
 |---|---|---|
 | 11 гру 2026 | План схвалено, збережено тут; гілка `pando-agent` від `bbcd486` | ✅ |
-| — | Етап 1: A1 агентний цикл + B1 `find_recommendations` | ⬜ далі |
-| — | A2 голос, A3 рецензент і жорсткі перевірки | ⬜ |
-| — | A4 місце в `inbound.ts` за прапорцем `pando_agent`, резерв | ⬜ |
-| — | A5 стан, A6 швидкий шлях, B2–B4 | ⬜ |
-| — | Прогонник `web/scripts/agent-replay.mts` + `agent-cases.json` + перший звіт | ⬜ |
+| 11 гру 2026 | **Етап 1, перший зріз.** Збудовано (див. `docs/status.md`): <br>• A1 цикл — `lib/server/agent/agent.ts`; <br>• A2 голос — `lib/agent-voice.ts`; <br>• A3 рецензент і жорсткі перевірки — `lib/agent-guard.ts`; <br>• A4 два входи в `inbound.ts` за прапорцем; <br>• A5 стан — `answers.agent_state`, міграція `0083`; <br>• A6 швидкий шлях на Haiku і попереднє завантаження; <br>• B1–B4 — `lib/server/agent/tools.ts`. <br>`test:agent-guard` 57, gate 59/59 | ✅ |
+| 11 гру 2026 | Прогонник і 29 кейсів (`web/scripts/agent-replay.mts`, `agent-cases.json`), генератор звіту (`agent-report.mts`); перший звіт | ⏳ |
+| — | Виправити те, що покаже звіт; потім етап 2 (F1–F4 усередині інструментів, C1) | ⬜ |
 
-**Звіти:** `docs/walks/<дата>-agent-report.md` (поки немає).
+**Відомі пробіли етапу 1** (свідомо, кожен має свій етап):
+- «leave it» після запиту батькам — скасування запиту (B6, етап 4);
+- питання, відкладене до відповіді на «скільки років?», досі відповідає старий шлях (`answerHeldWithAge`);
+- фото й голосові агент не бере;
+- тексти запиту батькам беруться з повідомлення батька, а не з переформульованого питання (B6).
+
+**Звіти:** `docs/walks/<дата>-agent-report.md`.

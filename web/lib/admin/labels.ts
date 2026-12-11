@@ -860,6 +860,9 @@ export const MESSAGE_LABEL: Record<string, string> = {
   /* 27 Oct — every template the send paths use has words (test:admin-wiring). */
   answer_deep_offer: "Answer, with a deep-dive offer",
   answer_intro_offer: "Answer, with an introduction offer",
+  /* 11 Dec — the conversational agent (behind app_settings.pando_agent). */
+  agent_reply: "Answer from the agent",
+  agent_reply_ask_offer: "Answer from the agent, offering to ask parents",
   opener: "Answered a hello",
   who_reply: "Said who Pando is",
   deep_dive_nothing: "Said what DEEP is",
