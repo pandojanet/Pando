@@ -51,8 +51,8 @@ const MODES = (arg("modes") ?? "agent,old").split(",").filter((m): m is "old" | 
 const ONLY = arg("cases")?.split(",").map((s) => s.trim().toUpperCase()) ?? null;
 const OUT = arg("out") ?? `../.chat-lab/tmp/agent-report-${new Date().toISOString().slice(0, 10)}.json`;
 
-interface Turn { say: string; expect: string; require?: string[]; forbid?: string[]; no_ask_created?: boolean; max_asks?: number; no_past_dates?: boolean; keyword?: boolean }
-interface Case { id: string; group: string; title: string; profile: string; digest?: boolean; stage: number; turns: Turn[] }
+interface Turn { say: string; expect: string; require?: string[]; forbid?: string[]; no_ask_created?: boolean; max_asks?: number; no_past_dates?: boolean; keyword?: boolean; ask_cancelled?: boolean }
+interface Case { id: string; group: string; title: string; profile: string; digest?: boolean; stage: number; built?: boolean; turns: Turn[] }
 interface Profile { first_name?: string; neighborhood?: string; children?: Array<{ birth_year: number; birth_month?: number }>; note?: string }
 const spec = JSON.parse(readFileSync(new URL("./agent-cases.json", import.meta.url), "utf8")) as {
   profiles: Record<string, Profile>;
@@ -214,6 +214,11 @@ async function hardChecks(turn: Turn, out: LabMsg[], ctx: { personId: string | n
   const offered = /\b(ask|check with)\b[^?]*\b(parents|families)\b[^?]*\?/i.test(ctx.prevReply);
   if (turn.no_ask_created) checks.push({ name: "запит батькам не створено", pass: asks === ctx.asksBefore || offered, note: asks !== ctx.asksBefore && offered ? "пропозицію запитати батьків прийнято явним «так»" : undefined });
   if (turn.max_asks !== undefined) checks.push({ name: `запитів батькам ≤ ${turn.max_asks}`, pass: asks <= turn.max_asks, note: `${asks}` });
+  /* Stage 4: "leave it" cancels an Ask that has not gone out — none may be left waiting to be sent. */
+  if (turn.ask_cancelled && ctx.personId) {
+    const open = Number((await sql`select count(*)::int as n from blasts where asker_id = ${ctx.personId}::uuid and status in ('draft', 'pending_review')`)[0]!.n);
+    checks.push({ name: "запит батькам скасовано", pass: open === 0, note: open ? `${open} still waiting` : undefined });
+  }
   return checks;
 }
 
@@ -239,7 +244,7 @@ const names = [
 const todayIso = dayOffset(0);
 const started = new Date().toISOString();
 type TurnResult = { say: string; replies: string[]; segments: number[]; firstMs: number | null; doneMs: number; usd: number; generations: number; models: string[]; checks: Check[]; agent: Record<string, string> | null };
-const results: Array<{ id: string; group: string; title: string; stage: number; profile: string; family: string; expect: string[]; runs: Record<string, TurnResult[]> }> = [];
+const results: Array<{ id: string; group: string; title: string; stage: number; built: boolean; profile: string; family: string; expect: string[]; runs: Record<string, TurnResult[]> }> = [];
 
 for (const [mi, mode] of MODES.entries()) {
   console.log(`\n== ${mode} ==`);
@@ -249,7 +254,7 @@ for (const [mi, mode] of MODES.entries()) {
     const personId = await freshFamily(phone, c.profile, c.digest === true);
     let entry = results.find((r) => r.id === c.id);
     if (!entry) {
-      entry = { id: c.id, group: c.group, title: c.title, stage: c.stage, profile: c.profile, family: spec.profiles[c.profile]?.note ?? "", expect: c.turns.map((t) => t.expect), runs: {} };
+      entry = { id: c.id, group: c.group, title: c.title, stage: c.stage, built: c.built ?? true, profile: c.profile, family: spec.profiles[c.profile]?.note ?? "", expect: c.turns.map((t) => t.expect), runs: {} };
       results.push(entry);
     }
     const turns: TurnResult[] = [];

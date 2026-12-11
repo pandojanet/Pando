@@ -259,8 +259,8 @@ console.log("\n=== a short follow-up to the answer just sent (11 Dec) ===");
   b.endTurns(Q);
   ok("DELETE or STOP forgets the last turn", !b.quickFollowUp(Q, { body: "where is it?" }));
   ok("a burst can close sooner", b.BURST_QUIET_FOLLOWUP_MS < b.BURST_QUIET_MS);
-  ok("the pipeline uses it only while the agent is on",
-    /const quick = quickFollowUp\(message\.from, part\) && \(await agentEnabled\(\)\);/.test(inbound) &&
+  ok("the pipeline uses it only while the agent is on for this number (12 Dec: the switch can list numbers)",
+    /const quick = quickFollowUp\(message\.from, part\) && \(await agentEnabled\(message\.from\)\);/.test(inbound) &&
       /gatherBurst\(message\.from, part, quick \? \{ quietMs: BURST_QUIET_FOLLOWUP_MS, maxMs: BURST_MAX_MS \} : undefined\)/.test(inbound));
 }
 

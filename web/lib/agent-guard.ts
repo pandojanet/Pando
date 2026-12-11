@@ -34,7 +34,9 @@ export type GuardFlag =
   /** Offers to ask parents nearby when this turn may not: offered already, an Ask out, or nobody near to ask. */
   | "ask_unavailable"
   /** Says their question is going to parents when no Ask exists for them. */
-  | "claims_ask";
+  | "claims_ask"
+  /** Asks again the question the last reply asked (A1, 12 Dec: a "Yes" to an either/or met the same question). */
+  | "repeats_question";
 
 export interface GuardHelpers {
   hasContactDetail: (text: string) => boolean;
@@ -162,7 +164,7 @@ export function checkReply(
   allowedUrls: readonly string[],
   h: GuardHelpers,
   /** Whether this turn may offer to ask parents nearby; unset checks nothing about it. */
-  opts: { canAskParents?: boolean; askOut?: boolean } = {},
+  opts: { canAskParents?: boolean; askOut?: boolean; lastReply?: string | null } = {},
 ): GuardResult {
   const flags: GuardFlag[] = [];
   const trimmed = text.trim();
@@ -172,7 +174,8 @@ export function checkReply(
   const allowed = new Set(allowedUrls.map(fold));
   if (linksIn(trimmed).some((u) => !OWN_LINK.test(u.startsWith("http") ? u : `https://${u}`) && !allowed.has(fold(u)))) flags.push("unknown_url");
   if (trimmed.length > AGENT_MAX_CHARS) flags.push("too_long");
-  if (questionCount(trimmed) > 1) flags.push("many_questions");
+  if (questionCount(trimmed) > 1 || joinedQuestions(trimmed)) flags.push("many_questions");
+  if (opts.lastReply !== undefined && repeatsQuestion(trimmed, opts.lastReply)) flags.push("repeats_question");
   if (looksLikeMarkdown(trimmed)) flags.push("markdown");
   if (trimmed && plan.encoding !== "gsm7") flags.push("not_gsm");
   if (CLAIMS_CONTACT.test(trimmed)) flags.push("claims_contact");
@@ -182,13 +185,92 @@ export function checkReply(
   return { ok: flags.length === 0, flags, segments: plan.segments };
 }
 
+/* ── "Leave it" (stage 4, 12 Dec) ────────────────────────────────────────── */
+
+/**
+ * A short message that takes back what they just agreed to: "Actually leave it", "never mind", "no need",
+ * "cancel that". The whole message, so "leave it to me to choose" or "no need for a car" is not one.
+ */
+export function takesItBack(text: string): boolean {
+  return /^(?:(?:actually|ok|okay|oh|hmm|sorry|no)[,.!]?\s+)*(?:please\s+)?(?:leave it|never ?mind|no need|don'?t (?:bother|ask|worry)|cancel(?: that| it| the (?:question|request|ask))?|forget it|scratch that|skip it|no thanks?)(?:[,.!]?\s+(?:then|please|for now|thanks?|thank you|after all))*[.!]*$/i.test(
+    text.trim(),
+  );
+}
+
+/* ── The switch (12 Dec) ─────────────────────────────────────────────────── */
+
+export type AgentSwitch = { all: true } | { all: false; numbers: string[] };
+
+/** A phone as the switch compares it: digits only, with the US country code (`+1 (626) 555-0101` → `16265550101`). */
+const phoneKey = (p: string) => {
+  const d = p.replace(/\D/g, "");
+  return d.length === 10 ? `1${d}` : d;
+};
+
+/**
+ * `app_settings.pando_agent` read strictly: `true` is everybody, `{"numbers": [...]}` only those numbers,
+ * anything else nobody. A number that is not ten or eleven digits is dropped, never matched loosely.
+ */
+export function readAgentSwitch(value: unknown): AgentSwitch {
+  if (value === true) return { all: true };
+  if (value && typeof value === "object" && Array.isArray((value as { numbers?: unknown }).numbers)) {
+    const numbers = ((value as { numbers: unknown[] }).numbers)
+      .filter((n): n is string => typeof n === "string")
+      .map(phoneKey)
+      .filter((d) => /^1\d{10}$/.test(d));
+    return { all: false, numbers: [...new Set(numbers)] };
+  }
+  return { all: false, numbers: [] };
+}
+
+/** Is the agent on for this number. */
+export function agentOnFor(sw: AgentSwitch, phone: string): boolean {
+  return sw.all || sw.numbers.includes(phoneKey(phone));
+}
+
+/* ── Asking the same thing twice (A1, 12 Dec) ────────────────────────────── */
+
+const words = (s: string) => new Set((s.toLowerCase().match(/[a-z']+/g) ?? []).filter((w) => w.length > 2));
+
+/** The question a text ends on, if it ends on one. */
+export function lastQuestion(text: string): string | null {
+  const q = text.trim().split(/(?<=[.!?])\s+/).filter((s) => /\?$/.test(s)).pop();
+  return q ?? null;
+}
+
+/**
+ * The reply asks again the question the last reply asked ("Is today more of an outdoors or indoors day?"
+ * → "Which is it today, outdoors or indoors?"): most of the content words of one are in the other.
+ */
+export function repeatsQuestion(reply: string, lastReply: string | null): boolean {
+  const a = lastQuestion(reply);
+  const b = lastReply ? lastQuestion(lastReply) : null;
+  if (!a || !b) return false;
+  const wa = words(a);
+  const wb = words(b);
+  if (wa.size === 0 || wb.size === 0) return false;
+  const shared = [...wa].filter((w) => wb.has(w)).length;
+  return shared / Math.min(wa.size, wb.size) >= 0.6;
+}
+
+/**
+ * Two questions in one sentence: "Is he happy in a stroller or walking, and do you want something indoors?"
+ * (B2, 12 Dec) — one "?" but two things to answer.
+ */
+export function joinedQuestions(text: string): boolean {
+  return text
+    .split(/(?<=[.!?])\s+/)
+    .some((s) => /\?$/.test(s) && /,?\s+(and|or)\s+(do|does|did|would|will|can|could|should|is|are|shall)\s+(you|he|she|they|it|we|i)\b/i.test(s));
+}
+
 /** What each flag tells the model when it is asked to rewrite (the reason, in a sentence). */
 export const FLAG_REASON: Readonly<Record<GuardFlag, string>> = {
   empty: "The reply was empty.",
   contact_detail: "The reply contains a phone number or an email address; Pando never sends contact details.",
   unknown_url: "The reply contains a link that no tool returned; leave links out.",
   too_long: `The reply is too long for a text; keep it under ${AGENT_MAX_CHARS} characters, ideally under 320.`,
-  many_questions: "The reply asks more than one question; keep only the one that matters most, at the end.",
+  many_questions: "The reply asks more than one question (two joined with 'and' or 'or' count as two); keep only the one that matters most, at the end.",
+  repeats_question: "The reply asks again the question your last message asked. Their answer was the answer to it, even a bare 'yes' to an either/or: pick the likelier reading, say what you assumed in a few words, and give the pick - do not ask it again.",
   markdown: "The reply uses headings, bullets or bold; write it as plain sentences, like a text.",
   not_gsm: "The reply uses characters a plain text message cannot carry (emoji or special symbols); use plain characters.",
   claims_contact: "The reply says Pando asked, texted or contacted somebody; it has not, so do not say so.",

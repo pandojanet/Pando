@@ -3,6 +3,8 @@ import { sql } from "drizzle-orm";
 import { withDb, type Db } from "@/lib/server/db";
 import { baseQuestion } from "@/lib/more-options";
 import { readAgentState, type AgentState } from "@/lib/agent-voice";
+import { agentOnFor, readAgentSwitch, type AgentSwitch } from "@/lib/agent-guard";
+import type { AgentCare } from "@/lib/demand";
 
 /**
  * The conversational agent's rows (11 Dec, docs/plans/2026-12-11-pando-agent.md): its switch, the
@@ -15,20 +17,23 @@ const rows = async (db: Db, query: ReturnType<typeof sql>): Promise<Row[]> => (a
 /* ── The switch ─────────────────────────────────────────────────────────────── */
 
 const SWITCH_TTL_MS = 30_000;
-let switchRead: { on: boolean; at: number } | null = null;
+let switchRead: { value: AgentSwitch; at: number } | null = null;
 
 /**
- * The agent answers only when an admin switched it on (`app_settings.pando_agent = true`) and the
- * server's override `PANDO_AGENT` is not `off`. Unreadable is off: the old path is the safe one.
- * Read at most every 30 seconds, as `mcpSwitch` is.
+ * The agent answers only when an admin switched it on (`app_settings.pando_agent`) and the server's
+ * override `PANDO_AGENT` is not `off`. The value is `true` (everybody) or `{"numbers": ["+1…", …]}` — only
+ * those numbers (12 Dec: Janet and the team try it on their own phones while every other parent keeps
+ * the old path; `readAgentSwitch`). Unreadable is off: the old path is the safe one. Read at most every
+ * 30 seconds, as `mcpSwitch` is.
  */
-export async function agentEnabled(now = Date.now()): Promise<boolean> {
+export async function agentEnabled(phone: string, now = Date.now()): Promise<boolean> {
   if ((process.env.PANDO_AGENT ?? "").trim().toLowerCase() === "off") return false;
-  if (switchRead && now - switchRead.at < SWITCH_TTL_MS) return switchRead.on;
-  const r = await withDb(async (db) => (await rows(db, sql`select value from app_settings where key = 'pando_agent'`))[0] ?? null);
-  const on = r.persisted && r.data?.value === true;
-  if (r.persisted) switchRead = { on, at: now };
-  return on;
+  if (!switchRead || now - switchRead.at >= SWITCH_TTL_MS) {
+    const r = await withDb(async (db) => (await rows(db, sql`select value from app_settings where key = 'pando_agent'`))[0] ?? null);
+    if (!r.persisted) return false;
+    switchRead = { value: readAgentSwitch(r.data?.value ?? null), at: now };
+  }
+  return agentOnFor(switchRead.value, phone);
 }
 
 /* ── The conversation ───────────────────────────────────────────────────────── */
@@ -121,8 +126,60 @@ export async function recentAsks(personId: string): Promise<Array<{ question: st
       active: "sent to parents, waiting for replies",
       fulfilled: "answered",
       expired: "closed without replies",
+      cancelled: "cancelled at their word - nobody will be asked",
     };
     return out.map((row) => ({ question: String(row.question_text ?? "").slice(0, 200), status: said[String(row.status)] ?? String(row.status) }));
+  });
+  return r.persisted ? (r.data ?? []) : [];
+}
+
+/**
+ * The care the agent's last reply to this number was given ("logistics" for a clinic question,
+ * "sensitive" for a request with a condition in it), when that reply went out in the last two hours —
+ * so "just planning ahead" after it is answered with the same care, not sent the medical template.
+ */
+export async function lastAgentCare(phone: string): Promise<AgentCare | null> {
+  const r = await withDb(async (db) => {
+    const out = await rows(db, sql`
+      select to_jsonb(a) -> 'agent_state' ->> 'care' as care
+        from answers a
+       where a.phone = ${phone} and a.status = 'sent' and a.created_at > now() - interval '2 hours'
+       order by a.created_at desc limit 1
+    `);
+    const care = out[0]?.care;
+    return care === "logistics" || care === "sensitive" ? care : null;
+  });
+  return r.persisted ? (r.data ?? null) : null;
+}
+
+/**
+ * "Actually leave it" after a yes to asking parents (stage 4, 12 Dec): the Ask this parent started in the
+ * last day is cancelled while Pando's team has not sent it yet. One that already went to parents cannot be
+ * taken back, and the reply says so. Counts only in the log.
+ */
+export async function cancelOpenAsk(personId: string): Promise<"cancelled" | "already_sent" | "none"> {
+  const r = await withDb(async (db) => {
+    const done = await rows(db, sql`
+      update blasts set status = 'cancelled'
+       where asker_id = ${personId}::uuid and status in ('draft', 'pending_review') and created_at > now() - interval '1 day'
+      returning id
+    `);
+    if (done.length > 0) return "cancelled" as const;
+    const sent = await rows(db, sql`
+      select 1 from blasts where asker_id = ${personId}::uuid and status = 'active' and created_at > now() - interval '1 day' limit 1
+    `);
+    return sent.length > 0 ? ("already_sent" as const) : ("none" as const);
+  });
+  return r.persisted ? (r.data ?? "none") : "none";
+}
+
+/** The children on a profile with the birth month when the web profile gave one (F4, 12 Dec). Never a name. */
+export async function childrenOf(personId: string): Promise<Array<{ birth_year: number | null; birth_month: number | null }>> {
+  const r = await withDb(async (db) => {
+    const out = await rows(db, sql`
+      select birth_year, birth_month from children where person_id = ${personId}::uuid and birth_year is not null order by birth_year desc
+    `);
+    return out.map((row) => ({ birth_year: row.birth_year === null ? null : Number(row.birth_year), birth_month: row.birth_month === null || row.birth_month === undefined ? null : Number(row.birth_month) }));
   });
   return r.persisted ? (r.data ?? []) : [];
 }

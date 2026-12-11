@@ -19,7 +19,7 @@ const notes: string[] = a5 ? (JSON.parse(readFileSync(a5, "utf8")) as string[]) 
 
 interface Check { name: string; pass: boolean; note?: string }
 interface TurnResult { say: string; replies: string[]; segments: number[]; firstMs: number | null; doneMs: number; usd: number; generations: number; models: string[]; checks: Check[]; agent: Record<string, string> | null }
-interface CaseResult { id: string; group: string; title: string; stage: number; profile: string; family: string; expect: string[]; runs: Record<string, TurnResult[]> }
+interface CaseResult { id: string; group: string; title: string; stage: number; built?: boolean; profile: string; family: string; expect: string[]; runs: Record<string, TurnResult[]> }
 type Scores = Record<string, number | string>;
 const run = JSON.parse(readFileSync(runPath!, "utf8")) as { started: string; finished?: string; todayIso: string; results: CaseResult[] };
 const judge = judgePath ? (JSON.parse(readFileSync(judgePath, "utf8")) as Record<string, { old?: Scores; agent?: Scores }>) : {};
@@ -109,10 +109,11 @@ const failures = MODES.flatMap((mode) =>
 const rubricAgent = Object.values(R_AGENT_CASES.agent).filter((x) => Number.isFinite(x));
 const rubricOld = Object.values(R_AGENT_CASES.old).filter((x) => Number.isFinite(x));
 const latencyOk = agentClasses.filter((c) => c.n > 0).every((c) => c.p50 <= c.target);
-const stage1 = (c: CaseResult) => c.stage === 1;
+const isBuilt = (c: CaseResult) => (c.built ?? c.stage === 1);
+const stage1 = isBuilt;
 const stage1AgentFails = failures.filter((f) => f.mode === "agent" && stage1(f.c));
 const thresholds = [
-  { name: "Жорсткі перевірки — 100% (кейси етапу 1)", ok: stage1AgentFails.length === 0, value: `${stage1AgentFails.length} провалів` },
+  { name: "Жорсткі перевірки — 100% (збудовані кейси)", ok: stage1AgentFails.length === 0, value: `${stage1AgentFails.length} провалів` },
   { name: `Кожна оцінка рубрики в середньому ≥ 4 (на ${agentCases.size} розмовах, які вів агент)`, ok: rubricAgent.length === RUBRIC.length && rubricAgent.every((x) => x >= 4), value: rubricAgent.length ? RUBRIC.map(([k, l]) => `${l} ${Number(R_AGENT_CASES.agent[k]).toFixed(2)}`).join(" · ") : "немає оцінок" },
   { name: "p50 часу в межах прогнозу", ok: latencyOk, value: agentClasses.filter((c) => c.n).map((c) => `${c.k === "fast" ? "швидкий шлях" : c.k === "parents" ? "без вебпошуку" : "з вебпошуком"} ${(c.p50 / 1000).toFixed(2)} с / ціль ${(c.target / 1000).toFixed(0)} с (ходів ${c.n})`).join(" · ") },
   { name: "≤ $0.07 за відповідь", ok: S.agent.usdPerAnswer <= 0.07, value: usd(S.agent.usdPerAnswer) },
@@ -164,7 +165,7 @@ const caseHtml = (c: CaseResult) => {
   const anyFail = MODES.some((m) => (c.runs[m] ?? []).some((t) => t.checks.some((x) => !x.pass)));
   return `<section class="case" id="${esc(c.id)}">
   <header><h3><span class="id">${esc(c.id)}</span> ${esc(c.title)}</h3>
-  <div class="meta"><span>${esc(c.family)}</span>${c.stage > 1 ? `<span class="pill later">етап ${c.stage} — ще не збудовано</span>` : `<span class="pill now">етап 1</span>`}${anyFail ? `<span class="pill fail">є провали</span>` : `<span class="pill ok">перевірки пройдено</span>`}</div></header>
+  <div class="meta"><span>${esc(c.family)}</span>${!isBuilt(c) ? `<span class="pill later">етап ${c.stage} — ще не збудовано</span>` : `<span class="pill now">етап ${c.stage}</span>`}${anyFail ? `<span class="pill fail">є провали</span>` : `<span class="pill ok">перевірки пройдено</span>`}</div></header>
   <div class="scroll"><table class="turns"><thead><tr><th>Батько пише · що має статись</th><th>${MODE_LABEL.old}</th><th>${MODE_LABEL.agent}</th></tr></thead><tbody>${rows}${scoreRow(c)}</tbody></table></div>
 </section>`;
 };
@@ -279,7 +280,7 @@ a:focus-visible { outline: 2px solid var(--moss); outline-offset: 2px; }
 
   <section style="display:grid;gap:12px">
     <h2>Провали жорстких перевірок</h2>
-    ${failures.length ? `<ul class="fails">${failures.map((f) => `<li><a href="#${esc(f.c.id)}"><span class="mono">${esc(f.c.id)}</span></a> · ${MODE_LABEL[f.mode]} · хід ${f.i + 1} «${esc(f.t.say)}» — ${esc(f.x.name)}${f.x.note ? ` (${esc(f.x.note)})` : ""}${f.c.stage > 1 ? " · <i>етап " + f.c.stage + "</i>" : ""}</li>`).join("")}</ul>` : `<p>Немає.</p>`}
+    ${failures.length ? `<ul class="fails">${failures.map((f) => `<li><a href="#${esc(f.c.id)}"><span class="mono">${esc(f.c.id)}</span></a> · ${MODE_LABEL[f.mode]} · хід ${f.i + 1} «${esc(f.t.say)}» — ${esc(f.x.name)}${f.x.note ? ` (${esc(f.x.note)})` : ""}${!isBuilt(f.c) ? " · <i>етап " + f.c.stage + ", ще не збудовано</i>" : ""}</li>`).join("")}</ul>` : `<p>Немає.</p>`}
   </section>
 
   <nav class="toc">${run.results.map((c) => `<a href="#${esc(c.id)}" class="${failures.some((f) => f.c.id === c.id) ? "f" : ""}">${esc(c.id)}</a>`).join("")}</nav>
@@ -308,10 +309,10 @@ md.push("", "## Поріг", "");
 for (const t of thresholds) md.push(`- ${t.ok ? "✅" : "❌"} ${t.name} — ${t.value}`);
 md.push("", "## Провали жорстких перевірок", "");
 if (!failures.length) md.push("Немає.");
-for (const f of failures) md.push(`- **${f.c.id}** · ${MODE_LABEL[f.mode]} · хід ${f.i + 1} «${f.t.say}» — ${f.x.name}${f.x.note ? ` (${f.x.note})` : ""}${f.c.stage > 1 ? ` · етап ${f.c.stage}` : ""}`);
+for (const f of failures) md.push(`- **${f.c.id}** · ${MODE_LABEL[f.mode]} · хід ${f.i + 1} «${f.t.say}» — ${f.x.name}${f.x.note ? ` (${f.x.note})` : ""}${!isBuilt(f.c) ? ` · етап ${f.c.stage}, ще не збудовано` : ""}`);
 md.push("", "## Кейси", "");
 for (const c of run.results) {
-  md.push(`### ${c.id} — ${c.title}${c.stage > 1 ? ` (етап ${c.stage}, ще не збудовано)` : ""}`, "", `_${c.family}_`, "");
+  md.push(`### ${c.id} — ${c.title}${!isBuilt(c) ? ` (етап ${c.stage}, ще не збудовано)` : ` (етап ${c.stage})`}`, "", `_${c.family}_`, "");
   const n = Math.max(c.runs.old?.length ?? 0, c.runs.agent?.length ?? 0);
   for (let i = 0; i < n; i++) {
     const say = c.runs.agent?.[i]?.say ?? c.runs.old?.[i]?.say ?? "";

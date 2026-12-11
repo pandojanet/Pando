@@ -734,7 +734,8 @@ async function searchOnce(input: SearchInput, limits: DeepLimits = DEEP_LIMITS):
       const run = await deepSearchText(anthropic, userContent, location, limits);
       const stats: DeepReadStats = { returned: null, kept: 0, dropped: {} };
       const read = readDeepFindings(run.text, notAPlaceOfOurs, DEEP_MAX_FINDINGS, stats);
-      const deep = read.filter((f) => !inAnotherState(f, location?.region));
+      /* The market's state when the location names none (12 Dec, F1): with no region the check passed everything. */
+      const deep = read.filter((f) => !inAnotherState(f, location?.region ?? market?.region));
       /**
        * Every place the model wrote, and where each one went (29 Oct). Counts and
        * enums only (invariant 7). Without it "the model returned 1" and "the model
@@ -817,8 +818,9 @@ async function searchOnce(input: SearchInput, limits: DeepLimits = DEEP_LIMITS):
     /* Never a place in another state that shares the town's name (26 Oct: "Pasadena, TX"). */
     /* Nor one whose every stated date has passed (13 Nov: "May 3-31, 2026" offered in November). */
     const today = new Date().toISOString().slice(0, 10);
-    const findings: PublicFinding[] = readFindings(text, notAPlaceOfOurs, input.exclude ?? []).filter(
-      (f) => !inAnotherState(f, location?.region) && !datesAllPast(`${f.what} ${f.detail ?? ""}`, today),
+    const region = location?.region ?? market?.region ?? null;
+    const findings: PublicFinding[] = readFindings(text, notAPlaceOfOurs, input.exclude ?? [], { region }).filter(
+      (f) => !inAnotherState(f, region) && !datesAllPast(`${f.what} ${f.detail ?? ""}`, today),
     );
 
     /**

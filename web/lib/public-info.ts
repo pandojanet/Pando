@@ -77,7 +77,7 @@ export function readFindings(
    * A deep dive (21 Oct) reads more and longer findings: up to eight, and a
    * detail of two short facts. Every other caller keeps the defaults.
    */
-  limits: { max?: number; detailMax?: number } = {},
+  limits: { max?: number; detailMax?: number; region?: string | null } = {},
 ): PublicFinding[] {
   /* The tool's own citations often leave prose around the JSON, so the object is
      found rather than assumed to be the whole reply. */
@@ -112,6 +112,16 @@ export function readFindings(
        two-capitalised-words signal flags 16 of this market's 588 curated records
        ("Marshall Fundamental", "Altadena Stables"), so refusing on it would drop
        ordinary businesses. */
+    /* Another state, read on the row as the model wrote it (12 Dec, F1 — Janet: Texas and Maine): the area's
+       ", TX" is cut by `withoutAside` below, so a check after it could never see the state. */
+    if (limits.region) {
+      const raw = (k: string) => {
+        const v = (row as Record<string, unknown>)[k];
+        return typeof v === "string" ? v : null;
+      };
+      if (inAnotherState({ name: raw("name") ?? name, area: raw("area"), detail: raw("detail"), what: raw("what") }, limits.region)) continue;
+    }
+
     const verdict = isPerson(name);
     if (verdict.person && verdict.strong) continue;
     /* A practice named after its practitioner ("Tony S. Hwang DDS, Inc") is a

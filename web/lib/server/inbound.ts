@@ -39,7 +39,8 @@ import { FEEDBACK_THANKS, PICK_WHILE_OFF_SMS, detailsSms, outOfRangeSms, pickRep
 import { clearPick, digestIsOn, lastDetailsItem, lastDigestSent, lastOutboundTemplates, markDetailsShown, recordFeedback, repeatsOfLastOutbound, togglePick } from "@/lib/server/repo/digest-followup";
 import { privateIn, touchesInterest } from "@/lib/conversation-memory";
 import { agentAnswer } from "@/lib/server/agent/agent";
-import { agentEnabled } from "@/lib/server/repo/agent";
+import { takesItBack } from "@/lib/agent-guard";
+import { agentEnabled, cancelOpenAsk, lastAgentCare } from "@/lib/server/repo/agent";
 
 import { deepDiveFamily, earlierExchangesFor, finishDeepDive, lastExchangeFor, lastQuestionFor, mayOfferDeepDive, recordDeepDiveOffer } from "@/lib/server/repo/deep-dives";
 import { voiceAnswer, voiceConfigured } from "@/lib/server/answer-voice";
@@ -79,7 +80,7 @@ import {
   mentionsCaregiver as answerMentionsCaregiver,
 } from "@/lib/answer-routing";
 import { TRUST_LABEL } from "@/lib/trust-labels";
-import { classifyDemand, escalateSensitivity, highStakesKind } from "@/lib/demand";
+import { agentMayAnswer, classifyDemand, escalateSensitivity, highStakesKind } from "@/lib/demand";
 import { maskContactDetails } from "@/lib/contact-details";
 import { bandsForBirthYears, bandsInQuestion, firstNamesIn, focusInQuestion, isOpenQuestion } from "@/lib/matching";
 import {
@@ -2016,7 +2017,7 @@ async function openQuestionStep({ from, body, person, attached, answeredSomethin
           !careBefore &&
           prior.holdReason !== "sensitive" &&
           prior.holdReason !== "caregiver" &&
-          (await agentEnabled()) &&
+          (await agentEnabled(from)) &&
           (await agentAnswer({ from, body, person, intent: "ask_recommendation", standalone: null, forSelf: person.profile.children_declined === true }))
         ) {
           return HANDLED;
@@ -2252,12 +2253,51 @@ async function routeStep({ from, body, person, attached, answeredSomething, clar
       /* A bare "yes" read as a reply to an Ask nobody sent them (the lab, 11 Dec: "Yes" after "Want more
          ideas for tomorrow?" met the introduction text). Somebody who was asked keeps the old path below. */
       reading.intent === "answer_blast");
-  if (agentChats && person && (await agentEnabled()) && !(reading.intent === "answer_blast" && (await askedRecently(from)))) {
+  if (agentChats && person && (await agentEnabled(from)) && !(reading.intent === "answer_blast" && (await askedRecently(from)))) {
     const forSelf = reading.for_whom === "self" || (reading.for_whom !== "child" && person.profile.children_declined === true);
     if (await agentAnswer({ from, body, person, intent: reading.intent, standalone: reading.standalone ?? null, forSelf })) {
       if (pending) await closeQuestion(pending.id, "resolved");
       return;
     }
+  }
+
+  /**
+   * "Actually leave it" after a yes to asking parents (stage 4, 12 Dec — A1: it met the SETTINGS menu, read
+   * as a request about the allowance). The Ask they started in the last day is cancelled while Pando's
+   * team has not sent it (`cancelOpenAsk`), and the agent says so; one already sent is said to be out.
+   * Whatever the classifier read, a whole message that takes it back is this, when there is an Ask to take.
+   */
+  if (person && !person.created && !fromMedia && takesItBack(body) && (await agentEnabled(from))) {
+    const outcome = await cancelOpenAsk(person.person_id);
+    console.info("[sms:inbound] leave it", { outcome });
+    if (
+      outcome !== "none" &&
+      (await agentAnswer({ from, body, person, intent: "chitchat", standalone: null, forSelf: false, note: outcome === "cancelled" ? "ask_cancelled" : "ask_already_sent" }))
+    ) {
+      if (pending) await closeQuestion(pending.id, "resolved");
+      return;
+    }
+  }
+
+  /**
+   * "We went to Kidspace yesterday, he loved the water play!" (B7, 12 Dec) met the ADD form's list of
+   * categories. With the agent on, a told experience is answered as a person would — glad with them, and
+   * the invitation to share it (ADD) as its one question. An explicit offer ("I want to recommend…") still
+   * starts the form at once below (6 Nov), and so does care, which is the careful form's.
+   */
+  if (
+    reading.intent === "contribute" &&
+    person &&
+    !person.created &&
+    !fromMedia &&
+    !offersSomething(body) &&
+    !mentionsCaregiver(body) &&
+    classifyDemand(body, null) === "ordinary" &&
+    (await agentEnabled(from)) &&
+    (await agentAnswer({ from, body, person, intent: "contribute", standalone: null, forSelf: false, note: "shared_experience" }))
+  ) {
+    if (pending) await closeQuestion(pending.id, "resolved");
+    return;
   }
 
   /**
@@ -2636,22 +2676,22 @@ async function routeStep({ from, body, person, attached, answeredSomething, clar
 
   /**
    * The conversational agent's second door (11 Dec, A4): an ordinary question, once the gates above have
-   * had their say. Never care, a sensitive question or a follow-up to a held one — those are read by a
-   * person on the path below — and never a picture's or a voice note's words in stage 1. The agent gets the
-   * parent's own words and the classifier's rewrite beside them; false means the old path answers.
+   * had their say. Never care or a follow-up to a held one — those are read by a person on the path below —
+   * and never a picture's or a voice note's words in stage 1. Since 12 Dec (stage 3) also clinic logistics
+   * with no symptom and an activity request only the model's `sensitive` flag lifted, each with its care
+   * (`agentMayAnswer`); anything a rule reads keeps the old reply. The agent gets the parent's own words
+   * and the classifier's rewrite beside them; false means the old path answers.
    */
+  const agentCare =
+    person && profileNow && !fromMedia && reading.intent === "ask_recommendation" && !followsHeld && !exchange?.held && !answerMentionsCaregiver(asked)
+      ? agentMayAnswer(asked, reading.sensitive, await lastAgentCare(from))
+      : null;
   if (
     person &&
     profileNow &&
-    !fromMedia &&
-    reading.intent === "ask_recommendation" &&
-    !reading.sensitive &&
-    !followsHeld &&
-    !exchange?.held &&
-    !answerMentionsCaregiver(asked) &&
-    classifyDemand(asked, null) === "ordinary" &&
-    (await agentEnabled()) &&
-    (await agentAnswer({ from, body: rewritten ? body : asked, person: { ...person, profile: profileNow }, intent: reading.intent, standalone: rewritten, forSelf }))
+    agentCare !== null &&
+    (await agentEnabled(from)) &&
+    (await agentAnswer({ from, body: rewritten ? body : asked, person: { ...person, profile: profileNow }, intent: reading.intent, standalone: rewritten, forSelf, care: agentCare === "ordinary" ? null : agentCare }))
   ) {
     return;
   }
@@ -4038,7 +4078,7 @@ export async function handleInboundMessage(
   if (tap === true && !burstOpen(message.from)) return oneAtATime(message.from, () => handleOne(message));
   const part = { body: message.body, channel: message.channel, media: message.media };
   /* A short follow-up to the answer just sent closes after 2 s, not 5 (11 Dec, agent plan) — while the agent is on. */
-  const quick = quickFollowUp(message.from, part) && (await agentEnabled());
+  const quick = quickFollowUp(message.from, part) && (await agentEnabled(message.from));
   if (quick) console.info("[sms:inbound] quick follow-up", { quiet_ms: BURST_QUIET_FOLLOWUP_MS });
   const parts = await gatherBurst(message.from, part, quick ? { quietMs: BURST_QUIET_FOLLOWUP_MS, maxMs: BURST_MAX_MS } : undefined);
   if (!parts) return;

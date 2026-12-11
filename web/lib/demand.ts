@@ -274,6 +274,73 @@ export function highStakesKind(text: string): HighStakesKind {
   return "general";
 }
 
+/* ── Clinic logistics and an ordinary request (12 Dec, agent plan, stage 3) ───────────────────────── */
+
+/**
+ * "Not an emergency" and "if he gets sick" taken out before the alarm words are read (F5). Janet, 10 Dec:
+ * *"Not an emergency, but where could Jasper be seen on Christmas Eve if he gets sick?"* met the medical
+ * reply twice — "emergency" and "sick" were read as alarms when she had said the opposite of both.
+ */
+const NEGATED_ALARM = /\b(?:(?:it'?s|this is|it is)\s+)?(?:not|no|isn'?t|never)\s+(?:an?\s+|really\s+an?\s+)?(?:emergency|urgent)\b/gi;
+const HYPOTHETICAL_ILL = /\bif\s+(?:he|she|they|we|my\s+\w+|the\s+(?:baby|kids?))\s+(?:gets?|get|becomes?|falls?|is|are|were)\s+(?:sick|ill|unwell|hurt)\b/gi;
+
+export function withoutNegatedAlarm(text: string): string {
+  return text.replace(NEGATED_ALARM, " ").replace(HYPOTHETICAL_ILL, " ");
+}
+
+/** Where or when a child can be seen — a question about a clinic, not about a child who is ill. */
+const LOGISTICS_ASK =
+  /\b(?:where|which|what|when|who|any)\b[^?.!]*\b(?:be seen|get seen|see a (?:doctor|pediatrician)|take (?:him|her|them)|walk[- ]?in|urgent care|clinic|clinics|pediatrician|doctor|open on|open over|after[- ]hours|holiday hours)\b/i;
+/** The places themselves, which are not alarms when they are what is being looked for. */
+const CARE_PLACES = /\b(?:urgent care|emergency room|hospital|clinic|clinics|pediatrician|doctor)\b/gi;
+
+/**
+ * A question about where or when to take a child to be seen, with no symptom and no alarm in it once
+ * "not an emergency" and "if he gets sick" are set aside. Its answer is logistics — hours, walk-in,
+ * who sees children — which the agent may give (no medical advice). A symptom ("he has a fever, where
+ * can I go?") is not logistics and keeps the medical reply: that one is Janet's decision (plan, decision 6).
+ */
+export function careLogistics(text: string): boolean {
+  if (!LOGISTICS_ASK.test(text)) return false;
+  const rest = withoutNegatedAlarm(text).replace(CARE_PLACES, " ");
+  return classifyDemand(rest, null) === "ordinary" && !mentions(rest, URGENT_TERMS) && !mentions(rest, MEDICAL_TERMS);
+}
+
+/** Asking for something to do or somewhere to go — the request the condition is context for. */
+const ACTIVITY_ASK = /\b(?:activit(?:y|ies)|things to do|something to do|outings?|class(?:es)?|clubs?|camps?|playgrounds?|parks?|museums?|storytimes?|places? to go|where (?:can|could|should) we go)\b/i;
+
+/**
+ * An ordinary request that only the classifier's `sensitive` flag lifted (E2, 12 Dec: *"He's autistic and
+ * loud places are hard, any quiet activities?"* was sent 911, 988 and a legal line). The rules read nothing
+ * sensitive in it and it asks for something to do: the agent may answer the request, with no advice about
+ * the condition. Never when any rule fires — a symptom, distress, money, legal, peer support or an
+ * allegation keeps the path it has.
+ */
+export function ordinaryActivityRequest(text: string): boolean {
+  return classifyDemand(text, null) === "ordinary" && !mentions(text, MEDICAL_TERMS) && ACTIVITY_ASK.test(text);
+}
+
+export type AgentCare = "logistics" | "sensitive";
+
+/**
+ * Whether the conversational agent may answer this request, and with what care (12 Dec, stage 3). The
+ * rules stay the authority and the classifier's `sensitive` flag still lifts — only these three are let
+ * through, each with the care the agent is told to take:
+ *  - clinic logistics with no symptom (`careLogistics`) → "logistics";
+ *  - an activity request whose only alarm was the model's flag (`ordinaryActivityRequest`) → "sensitive";
+ *  - a follow-up in such a conversation ("just planning ahead") that no rule and no medical word reads —
+ *    `followsCare` is the care the agent's last reply was given → the same care.
+ * Anything a rule reads (a symptom, distress, money, legal, peer support, an allegation), and any medical
+ * word, keeps the old path's reply. `null` = not the agent's; `"ordinary"` = the agent, as usual.
+ */
+export function agentMayAnswer(text: string, modelSensitive: boolean, followsCare: AgentCare | null = null): "ordinary" | AgentCare | null {
+  if (careLogistics(text)) return "logistics";
+  if (classifyDemand(text, null) !== "ordinary" || mentions(text, MEDICAL_TERMS)) return null;
+  if (followsCare) return followsCare;
+  if (!modelSensitive) return "ordinary";
+  return ordinaryActivityRequest(text) ? "sensitive" : null;
+}
+
 const PEER_SUPPORT_TERMS = [
   "alone",
   "lonely",

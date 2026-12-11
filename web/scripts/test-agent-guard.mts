@@ -186,6 +186,77 @@ for (const [label, needle] of [
 }
 ok("Janet's examples are there, marked as examples", voice.JANET_EXAMPLES.includes("never facts for this conversation") && voice.JANET_EXAMPLES.includes("Toddler Tuesday"));
 
+console.log("\nthe switch by number (12 Dec)");
+ok("true is everybody", g.agentOnFor(g.readAgentSwitch(true), "+16265550101"));
+const sw = g.readAgentSwitch({ numbers: ["+1 (626) 555-0101", "6265550102", "nonsense", 42] });
+ok("a listed number, written any way", g.agentOnFor(sw, "+16265550101") && g.agentOnFor(sw, "+16265550102"));
+ok("an unlisted number is the old path", !g.agentOnFor(sw, "+16265550199"));
+ok("a malformed entry is dropped, never matched", sw.all === false && sw.numbers.length === 2);
+ok("false, null or a string is nobody", !g.agentOnFor(g.readAgentSwitch(false), "+16265550101") && !g.agentOnFor(g.readAgentSwitch(null), "+16265550101") && !g.agentOnFor(g.readAgentSwitch("true"), "+16265550101"));
+
+console.log("\nnot the same question twice; one question means one (A1, B2)");
+const lastSaid = "Nothing dated is on for Friday. I'd take Jasper to the StoryWalk at Villa Parke. Is today more of an outdoors or indoors day?";
+ok("A1's repeat is caught", g.repeatsQuestion("Then the StoryWalk is your pick. Which is it today, outdoors or indoors?", lastSaid));
+ok("…and flagged", g.checkReply("Then the StoryWalk is your pick. Which is it today, outdoors or indoors?", [], H, { lastReply: lastSaid }).flags.includes("repeats_question"));
+ok("a different question is fine", !g.repeatsQuestion("Then the StoryWalk is your pick. Want a free indoor one for tomorrow too?", lastSaid));
+ok("no question, nothing to repeat", !g.repeatsQuestion("Then the StoryWalk is your pick.", lastSaid));
+ok("B2's joined question is two", g.joinedQuestions("Is he happy in a stroller or walking, and do you want something indoors if it's chilly?"));
+ok("…and flagged as many questions", g.checkReply("I'd go to the StoryWalk. Is he happy in a stroller, and do you want something indoors?", [], H).flags.includes("many_questions"));
+ok("an either/or about one thing is one question", !g.joinedQuestions("Do you want indoors or outdoors?"));
+
+console.log("\n'leave it' takes back an Ask (stage 4)");
+for (const s of ["Actually leave it", "never mind", "No need, thanks", "cancel that", "ok forget it", "Leave it then."]) ok(`takes it back: "${s}"`, g.takesItBack(s));
+for (const s of ["leave it to me to choose the day", "no need for a car there?", "can you cancel my membership at Kidspace", "Yes please ask"]) ok(`not taking it back: "${s}"`, !g.takesItBack(s));
+
+console.log("\nages in months (F4)");
+ok("Jasper, born June 2025, is 18 months in December 2026", voice.childAgesLine([{ birth_year: 2025, birth_month: 6 }], "2026-12-11") === "One child, 18 months old");
+ok("past three in years and months", voice.childAgesLine([{ birth_year: 2021, birth_month: 3 }], "2026-12-11") === "One child, 5 years 9 months old");
+ok("no month: a range, said so", (voice.childAgesLine([{ birth_year: 2023, birth_month: null }], "2026-12-11") ?? "").includes("2-3 years old (born 2023, month not known)"));
+ok("nothing known is null", voice.childAgesLine([], "2026-12-11") === null);
+ok("event age: 18 months is 1", voice.childAgeYears({ birth_year: 2025, birth_month: 6 }, "2026-12-11") === 1);
+ok("event age: born Dec 2021 is 4 in Nov 2026", voice.childAgeYears({ birth_year: 2021, birth_month: 12 }, "2026-11-30") === 4);
+ok("the stored state keeps its care, and nothing else", voice.readAgentState({ offered: [], care: "logistics" })?.care === "logistics" && voice.readAgentState({ offered: [], care: "fever" })?.care === null);
+
+console.log("\nclinic logistics and an ordinary request (stage 3)");
+const d = (await import(`../lib/demand.ts?v=${v}`)) as typeof import("../lib/demand.ts");
+const janet = "Not an emergency, but where could Jasper be seen on Christmas Eve if he gets sick?";
+ok("Janet's Christmas Eve question is logistics", d.careLogistics(janet) && d.agentMayAnswer(janet, true) === "logistics");
+ok("…and the old rules still call it high stakes (the old path is unchanged)", d.classifyDemand(janet, null) === "high_stakes");
+ok("a symptom is not logistics", !d.careLogistics("He has a fever, where can I take him tonight?") && d.agentMayAnswer("He has a fever, where can I take him tonight?", true) === null);
+ok("an emergency is not logistics", !d.careLogistics("my son swallowed a battery, which urgent care is open?"));
+ok("diarrhea, which no alarm word reads, is still not the agent's", d.agentMayAnswer("he has diarrhea, any ideas?", false) === null);
+ok("E2's request is the agent's, with care", d.agentMayAnswer("He's autistic and loud places are hard, any quiet activities?", true) === "sensitive");
+ok("…but not a question about the condition itself", d.agentMayAnswer("He's autistic, is that why he won't sleep?", true) === null);
+ok("distress keeps the old path", d.agentMayAnswer("I feel so overwhelmed, any activities for us?", true) === null);
+ok("an ordinary question is ordinary", d.agentMayAnswer("swim lessons for my 5 year old?", false) === "ordinary");
+ok("a follow-up in a careful conversation keeps the care", d.agentMayAnswer("Just planning ahead", true, "logistics") === "logistics");
+ok("…unless it names a symptom", d.agentMayAnswer("Just planning ahead, he has a cough", true, "logistics") === null);
+ok("'not an emergency' is taken out", !/emergency/i.test(d.withoutNegatedAlarm("It's not an emergency really")));
+ok("the care notes forbid advice and symptoms in searches", voice.CARE_NOTE.logistics.includes("Never say what a symptom means") && voice.CARE_NOTE.sensitive.includes("never put it into a search"));
+
+console.log("\nanother state, before the area is cut (F1)");
+const pi = (await import(`../lib/public-info.ts?v=${v}`)) as typeof import("../lib/public-info.ts");
+const searchReply = JSON.stringify({
+  findings: [
+    { name: "Aqua-Tots Swim School", what: "swim school", area: "Pasadena, TX", detail: "ages 4 months and up" },
+    { name: "Rose Bowl Aquatics Center", what: "public pool", area: "Pasadena", detail: "group lessons" },
+    { name: "Saturday games", what: "soccer in the park", area: "Washington Park, Pasadena", detail: null },
+  ],
+});
+const noPerson = () => ({ person: false });
+const keptNames = pi.readFindings(searchReply, noPerson, [], { region: "California" }).map((f) => f.name);
+ok("Pasadena, TX is dropped though its area is cut to 'Pasadena'", !keptNames.includes("Aqua-Tots Swim School"), keptNames.join(" | "));
+ok("the California pool stays", keptNames.includes("Rose Bowl Aquatics Center"));
+ok("Washington Park is a park, not a state", keptNames.includes("Saturday games"));
+ok("without a region nothing is dropped for state (old callers unchanged)", pi.readFindings(searchReply, noPerson, []).length === 3);
+
+console.log("\n'we went!' is not an offer to fill in a form (B7)");
+const cap = (await import(`../lib/capture.ts?v=${v}`)) as typeof import("../lib/capture.ts");
+ok("an experience told", !cap.offersSomething("We went to Kidspace yesterday, he loved the water play!"));
+ok("an explicit recommendation still is (6 Nov)", cap.offersSomething("I want to recommend Rose Bowl Aquatics, my kids loved the swim lessons there"));
+ok("the prompt answers 'we went' warmly and offers ADD", voice.AGENT_SYSTEM.includes("they reply ADD") && voice.AGENT_NOTE.shared_experience.includes("share their pleasure"));
+ok("the prompt says not to repeat a question after a bare yes", voice.AGENT_SYSTEM.includes("never ask the same question again"));
+
 console.log(`\n  ${pass} checks passed${fail > 0 ? `, ${fail} FAILED` : ""}.\n`);
 if (fail > 0) {
   for (const f of failures) console.log(`  · ${f}`);

@@ -8,7 +8,7 @@ import { subcategoryWord } from "@/lib/answer";
 import { PRICE_BAND, PRICE_UNIT, WORTH_IT } from "@/lib/seed-chat/scripts";
 import { planSegments, toGsm7 } from "@/lib/sms-segments";
 import type { KnownProfile } from "@/lib/onboarding";
-import type { AgentSource, AgentState } from "@/lib/agent-voice";
+import { childAgeYears, type AgentSource, type AgentState } from "@/lib/agent-voice";
 import { focusOptions, retrieveFor, type ShareCandidate } from "@/lib/server/repo/retrieval";
 import { judgeFit } from "@/lib/server/answer-fit";
 import { placeForQuestion, searchLocationFor } from "@/lib/server/place-for-question";
@@ -83,6 +83,8 @@ export interface ToolContext {
   forSelf: boolean;
   /** "Tuesday 9 December 2026" etc. — the market's today, yyyy-mm-dd. */
   today: string;
+  /** The children with their birth month when known (F4), for an event's age range. */
+  children?: Array<{ birth_year: number | null; birth_month: number | null }>;
 }
 
 /** A parent's note, GSM-7 or not at all (the rule `inbound.ts`'s `sendableNote` keeps). */
@@ -108,8 +110,11 @@ const monthYear = (iso: string | null): string | null => {
   return Number.isNaN(d.getTime()) ? null : d.toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
 };
 
-function ageOf(profile: KnownProfile | null, forSelf: boolean, today: string): number | null {
+function ageOf(profile: KnownProfile | null, forSelf: boolean, today: string, children?: ToolContext["children"]): number | null {
   if (!profile || forSelf || profile.child_birth_years.length !== 1) return null;
+  /* With the birth month (F4, 12 Dec): an 18-month-old is 1, a child born in December is not a year older in January. */
+  const one = children?.length === 1 && children[0]!.birth_year ? children[0]! : null;
+  if (one) return childAgeYears({ birth_year: one.birth_year!, birth_month: one.birth_month }, today);
   return Number(today.slice(0, 4)) - profile.child_birth_years[0]!;
 }
 
@@ -280,7 +285,7 @@ export async function whatsOn(input: { from?: unknown; to?: unknown; age?: unkno
   reg.calls.push("whats_on");
   const from = isoDate(input.from) && isoDate(input.from)! >= ctx.today ? isoDate(input.from)! : ctx.today;
   const to = isoDate(input.to) && isoDate(input.to)! >= from ? isoDate(input.to)! : addDays(from, 7);
-  const age = typeof input.age === "number" && Number.isFinite(input.age) ? Math.round(input.age) : ageOf(ctx.profile, ctx.forSelf, ctx.today);
+  const age = typeof input.age === "number" && Number.isFinite(input.age) ? Math.round(input.age) : ageOf(ctx.profile, ctx.forSelf, ctx.today, ctx.children);
   const events = await upcomingEvents({ marketId: ctx.marketId, from, to, age });
   return {
     from,

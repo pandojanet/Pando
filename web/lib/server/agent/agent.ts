@@ -9,10 +9,12 @@ import { hasContactDetail } from "@/lib/contact-details";
 import { planSegments, toGsm7 } from "@/lib/sms-segments";
 import { SMS_TEMPLATE_VERSION } from "@/lib/sms-templates";
 import { askOfferRich } from "@/lib/sms-rich";
-import { tracedFetch, traceState } from "@/lib/server/trace";
+import { tracedFetch, traceSensitive, traceState } from "@/lib/server/trace";
+import type { AgentCare } from "@/lib/demand";
+import { AGENT_NOTE, CARE_NOTE, childAgesLine, type AgentNote } from "@/lib/agent-voice";
 import { sendSms } from "@/lib/server/sms";
 import { markAnswerSent, queueAnswer } from "@/lib/server/repo/answers";
-import { agentConversation, recentAsks, saveAgentState, type AgentExchange } from "@/lib/server/repo/agent";
+import { agentConversation, childrenOf, recentAsks, saveAgentState, type AgentExchange } from "@/lib/server/repo/agent";
 import { memoryFor } from "@/lib/server/repo/conversation-memory";
 import { lastDigestSent } from "@/lib/server/repo/digest-followup";
 import { areaName } from "@/lib/server/deep-dive";
@@ -100,7 +102,7 @@ function whenSaid(at: string, timeZone: string, todayIso: string): string {
   return day === todayIso ? `today ${time}` : `${d.toLocaleDateString("en-US", { weekday: "short", day: "numeric", month: "short", timeZone })} ${time}`;
 }
 
-async function buildContext(input: { conversation: AgentExchange[]; person: ColdPerson; forSelf: boolean; todayIso: string; nowLong: string }) {
+async function buildContext(input: { conversation: AgentExchange[]; person: ColdPerson; forSelf: boolean; todayIso: string; nowLong: string; children: Array<{ birth_year: number | null; birth_month: number | null }> }) {
   const { person, conversation } = input;
   const m = marketConfig(person.market_id);
   const [asked, memory, digest, home] = await Promise.all([
@@ -116,7 +118,8 @@ async function buildContext(input: { conversation: AgentExchange[]; person: Cold
   const data: AgentContextData = {
     now: input.nowLong,
     market: `${m.city}, ${m.stateName}`,
-    family: familyLine(person.profile.child_birth_years, Number(input.todayIso.slice(0, 4))),
+    /* In months when the month is known (F4, 12 Dec), else the year as before. */
+    family: childAgesLine(input.children, input.todayIso) ?? familyLine(person.profile.child_birth_years, Number(input.todayIso.slice(0, 4))),
     home: areaName(person.profile.neighborhood) ?? person.profile.pending_place ?? null,
     forSelf: input.forSelf,
     interests: memory.map((i) => i.topic).slice(0, 12),
@@ -203,9 +206,16 @@ export async function runAgentTurn(input: {
   /** The classifier's standalone rewrite of a follow-up, when it made one. */
   standalone: string | null;
   forSelf: boolean;
+  /** The care this request is answered with (`agentMayAnswer`, stage 3): clinic logistics, or a condition mentioned. */
+  care?: AgentCare | null;
+  /** What happened just before this turn that the model must know (an Ask cancelled at their word, an experience shared). */
+  note?: AgentNote | null;
 }): Promise<{ turn: AgentTurn | null; meta: AgentMeta }> {
   const started = Date.now();
-  const fast = input.intent === "chitchat" || input.intent === "unclear" || input.intent === "answer_blast";
+  const fast = input.intent === "chitchat" || input.intent === "unclear" || input.intent === "answer_blast" || input.intent === "contribute";
+  const care = input.care ?? null;
+  /* No words of a turn with a condition or a clinic in it leave with its trace (as `traceSensitive` elsewhere). */
+  if (care) traceSensitive();
   const model = fast ? MODELS.fast : process.env.PANDO_AGENT_MODEL?.trim() === "fast" ? MODELS.fast : MODELS.agent;
   const meta: AgentMeta = {
     model,
@@ -233,12 +243,14 @@ export async function runAgentTurn(input: {
   const m = marketConfig(input.person.market_id);
   const today = marketToday(m.timeZone);
   const reg = new TurnRegistry();
+  const children = input.forSelf ? [] : await childrenOf(input.person.person_id);
   const toolCtx: ToolContext = {
     marketId: input.person.market_id,
     personId: input.person.person_id,
     profile: input.person.profile,
     forSelf: input.forSelf,
     today: today.iso,
+    children,
   };
 
   /* The context and, for a new request, the parents' records — at once (A6). */
@@ -250,7 +262,7 @@ export async function runAgentTurn(input: {
   const lastSent = [...conversation].reverse().find((c) => !c.held) ?? null;
   if (lastSent?.state) reg.seed(lastSent.state.offered);
   const [ctx, prefetched] = await Promise.all([
-    buildContext({ conversation, person: input.person, forSelf: input.forSelf, todayIso: today.iso, nowLong: today.long }),
+    buildContext({ conversation, person: input.person, forSelf: input.forSelf, todayIso: today.iso, nowLong: today.long, children }),
     request ? findRecommendations(prefetchQuery, toolCtx, reg).catch(() => null) : Promise.resolve(null),
   ]);
   meta.prefetched = prefetched !== null;
@@ -266,6 +278,8 @@ export async function runAgentTurn(input: {
       content: [
         contextText,
         "",
+        ...(care ? [CARE_NOTE[care], ""] : []),
+        ...(input.note ? [AGENT_NOTE[input.note], ""] : []),
         `The parent's new message: ${input.body.slice(0, 1200)}`,
         ...(prefetched ? ["", `Already looked up for this message - find_recommendations(${JSON.stringify(prefetchQuery)}):`, JSON.stringify(prefetched)] : []),
       ].join("\n"),
@@ -320,7 +334,7 @@ export async function runAgentTurn(input: {
           (ctx.lastState?.offered ?? []).map((o) => o.name),
           input.body,
         );
-        const guard = checkReply(text, reg.urls(), GUARD, { canAskParents: mayAsk, askOut: (ctx.asked ?? []).length > 0 });
+        const guard = checkReply(text, reg.urls(), GUARD, { canAskParents: mayAsk, askOut: (ctx.asked ?? []).length > 0, lastReply: lastSent?.answer ?? null });
         meta.flags = guard.flags;
         let fix: string | null = null;
         if (guard.ok && statesFacts(text, refs.length) && rewriteLeft > 0) {
@@ -350,10 +364,12 @@ export async function runAgentTurn(input: {
         const parents = offered.filter((o) => o.source === "parents");
         const state: AgentState = {
           offered: offered.slice(0, 8).map((o) => ({ ref: o.ref, name: o.name, source: o.source, area: o.area ?? null, detail: o.detail ?? null, share_id: o.shareId ?? null })),
-          looking_for: typeof args.looking_for === "string" ? args.looking_for.slice(0, 160) : null,
-          open_offer: typeof args.open_offer === "string" ? args.open_offer.slice(0, 200) : null,
+          /* Not with a condition or a clinic in it: what a child has is never kept (A7, conversation-memory's rule). */
+          looking_for: !care && typeof args.looking_for === "string" ? args.looking_for.slice(0, 160) : null,
+          open_offer: !care && typeof args.open_offer === "string" ? args.open_offer.slice(0, 200) : null,
+          care,
         };
-        traceState("agent_reply", { message: input.body, lookups: meta.tools }, { text, offered: offered.map((o) => `${o.ref} ${o.source}`), flags: guard.flags, review_fix: meta.reviewFix });
+        traceState("agent_reply", { message: input.body, lookups: meta.tools, care }, { text, offered: offered.map((o) => `${o.ref} ${o.source}`), flags: guard.flags, review_fix: meta.reviewFix });
         return done({
           text,
           offered,
@@ -408,6 +424,8 @@ export async function agentAnswer(input: {
   intent: string;
   standalone: string | null;
   forSelf: boolean;
+  care?: AgentCare | null;
+  note?: AgentNote | null;
 }): Promise<boolean> {
   const { turn, meta } = await runAgentTurn({
     phone: input.from,
@@ -416,10 +434,14 @@ export async function agentAnswer(input: {
     intent: input.intent,
     standalone: input.standalone,
     forSelf: input.forSelf,
+    care: input.care ?? null,
+    note: input.note ?? null,
   });
   /* Counts and enums only (invariant 7). The report reads this line. */
   console.info("[agent] turn", {
     intent: input.intent,
+    care: input.care ?? "none",
+    note: input.note ?? "none",
     path: meta.path,
     model: meta.model,
     calls: meta.calls,
