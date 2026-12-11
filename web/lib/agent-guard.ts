@@ -32,7 +32,9 @@ export type GuardFlag =
   /** Promises a callback, a reminder or a booking — not built yet. */
   | "promises_later"
   /** Offers to ask parents nearby when this turn may not: offered already, an Ask out, or nobody near to ask. */
-  | "ask_unavailable";
+  | "ask_unavailable"
+  /** Says their question is going to parents when no Ask exists for them. */
+  | "claims_ask";
 
 export interface GuardHelpers {
   hasContactDetail: (text: string) => boolean;
@@ -78,11 +80,28 @@ const ASK_PARENTS = /\b(ask|check with)\b[^?]*\b(parents|families|moms|dads)\b/i
  * offer is for something about a place already on the table that no lookup could answer ("is it
  * snobby?"), or for a question where nothing was found at all. Names compared case- and space-blind.
  */
-export function mayOfferAsk(canAskParents: boolean, suggested: readonly string[], alreadyOffered: readonly string[]): boolean {
+export function mayOfferAsk(
+  canAskParents: boolean,
+  suggested: readonly string[],
+  alreadyOffered: readonly string[],
+  /** The parent's message: a place they named themselves is what they asked about, not a new suggestion (D2). */
+  message = "",
+): boolean {
   if (!canAskParents) return false;
   const key = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
   const before = new Set(alreadyOffered.map(key));
-  return suggested.every((name) => before.has(key(name)));
+  const said = message.toLowerCase();
+  return suggested.every((name) => before.has(key(name)) || distinctWords(name).some((w) => said.includes(w)));
+}
+
+/* Words that name a kind of place, not one place: "Jefferson" tells which storytime, "storytime" does not. */
+const GENERIC_WORDS = new Set(
+  "the and with from toddler toddlers baby babies kids children child family families storytime story time library branch park parks class classes lesson lessons school schools preschool preschools center centre program programs club morning mornings museum music swim swimming pool camp camps stables farm market shop store studio academy city community public free".split(" "),
+);
+
+/** The words of a place's name that tell it apart: four letters or more, not a kind of place. */
+export function distinctWords(name: string): string[] {
+  return (name.toLowerCase().match(/[a-z][a-z'’]+/g) ?? []).filter((w) => w.length >= 4 && !GENERIC_WORDS.has(w));
 }
 
 /** A question anywhere in the reply that offers to ask other parents, last or not. */
@@ -95,6 +114,17 @@ export function offersToAskParents(text: string): boolean {
 
 /** "I've asked…", "I texted…": Pando claiming to have reached somebody. */
 const CLAIMS_CONTACT = /\b(I'?ve|I have|I just|I)\s+(asked|texted|messaged|contacted|emailed|called|reached out to)\b/i;
+/** "Pando's team will send your question to parents": said as happening, not offered (D2, 11 Dec). */
+const SAYS_ASKING = /\b(pando'?s team|pando|we|i)\b[^.!?]*\b(send|pass|forward|ask|put)\b[^.!?]*\b(parents|families|question)\b/i;
+
+/** A sentence that says Pando is putting their question to parents, as a fact rather than an offer. */
+export function saysAsking(text: string): boolean {
+  return text
+    .trim()
+    .split(/(?<=[.!?])\s+/)
+    .some((s) => !/\?$/.test(s) && SAYS_ASKING.test(s));
+}
+
 /** "I'll text you at 9.35", "I'll remind you", "I've booked": promises nothing yet keeps. */
 const PROMISES_LATER = /\b(I'?ll|I will|I'm going to)\s+(text you|message you|get back to you|remind you|send you a reminder|book|reserve|sign (you|him|her|them) up)\b|\b(I'?ve|I have)\s+(booked|reserved|signed)\b/i;
 
@@ -132,7 +162,7 @@ export function checkReply(
   allowedUrls: readonly string[],
   h: GuardHelpers,
   /** Whether this turn may offer to ask parents nearby; unset checks nothing about it. */
-  opts: { canAskParents?: boolean } = {},
+  opts: { canAskParents?: boolean; askOut?: boolean } = {},
 ): GuardResult {
   const flags: GuardFlag[] = [];
   const trimmed = text.trim();
@@ -148,6 +178,7 @@ export function checkReply(
   if (CLAIMS_CONTACT.test(trimmed)) flags.push("claims_contact");
   if (PROMISES_LATER.test(trimmed)) flags.push("promises_later");
   if (opts.canAskParents === false && offersToAskParents(trimmed)) flags.push("ask_unavailable");
+  if (opts.askOut === false && saysAsking(trimmed)) flags.push("claims_ask");
   return { ok: flags.length === 0, flags, segments: plan.segments };
 }
 
@@ -162,5 +193,6 @@ export const FLAG_REASON: Readonly<Record<GuardFlag, string>> = {
   not_gsm: "The reply uses characters a plain text message cannot carry (emoji or special symbols); use plain characters.",
   claims_contact: "The reply says Pando asked, texted or contacted somebody; it has not, so do not say so.",
   promises_later: "The reply promises a callback, reminder or booking; Pando cannot do that yet, so do not offer it.",
+  claims_ask: "The reply says their question is being sent to parents, but no request to parents exists; never say so. Only offer it, as your one question, when you may.",
   ask_unavailable: "The reply offers to ask other parents, which cannot be offered now (it comes with new suggestions, it was already offered in this conversation, it was already asked, or nobody nearby can be asked); leave that offer out.",
 };

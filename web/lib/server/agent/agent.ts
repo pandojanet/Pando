@@ -318,8 +318,9 @@ export async function runAgentTurn(input: {
           ctx.canAskParents,
           refs.map((r) => reg.items.get(r)?.name ?? r),
           (ctx.lastState?.offered ?? []).map((o) => o.name),
+          input.body,
         );
-        const guard = checkReply(text, reg.urls(), GUARD, { canAskParents: mayAsk });
+        const guard = checkReply(text, reg.urls(), GUARD, { canAskParents: mayAsk, askOut: (ctx.asked ?? []).length > 0 });
         meta.flags = guard.flags;
         let fix: string | null = null;
         if (guard.ok && statesFacts(text, refs.length) && rewriteLeft > 0) {

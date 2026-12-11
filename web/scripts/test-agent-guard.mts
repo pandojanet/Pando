@@ -73,6 +73,14 @@ ok("no offer beside a new suggestion", !g.mayOfferAsk(true, ["San Pascual Stable
 ok("…an offer about what is already on the table is fine", g.mayOfferAsk(true, ["san pascual  stables"], ["San Pascual Stables"]));
 ok("…and when nothing was found", g.mayOfferAsk(true, [], []));
 ok("…never when the turn may not ask at all", !g.mayOfferAsk(false, [], []));
+ok("the place the parent named is not a new suggestion",
+  g.mayOfferAsk(true, ["Toddler Storytime at Jefferson Branch Library"], [], "Can toddlers wander around during the Jefferson library storytime?"));
+ok("…but a kind of place they named does not make a new one theirs",
+  !g.mayOfferAsk(true, ["Toddler Storytime at Jefferson Branch Library"], [], "Is there a toddler storytime this week?"));
+ok("saying their question is going to parents is refused when no Ask exists",
+  g.checkReply("Thanks, I'll pass it on. Pando's team will send the question to a few parents.", [], H, { askOut: false }).flags.includes("claims_ask"));
+ok("…allowed once an Ask is out", g.checkReply("That's with Pando's team; they'll send the question to a few parents.", [], H, { askOut: true }).ok);
+ok("…and an offer is not a claim", !g.saysAsking("Shall I ask a few parents nearby? I'll leave your name out."));
 ok("bold", check("**Kidspace** at 10").flags.includes("markdown"));
 ok("emoji is not GSM-7", check("Kidspace at 10 🎉").flags.includes("not_gsm"));
 ok("says it asked parents", check("I've asked a few parents nearby and will let you know.").flags.includes("claims_contact"));
