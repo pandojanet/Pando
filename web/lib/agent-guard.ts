@@ -72,6 +72,19 @@ export function endsOnAskOffer(text: string): boolean {
 
 const ASK_PARENTS = /\b(ask|check with)\b[^?]*\b(parents|families|moms|dads)\b/i;
 
+/**
+ * Whether this reply may offer to ask parents nearby (Janet's call, 11 Dec: *"ask clarifying questions
+ * first, and then at the very last minute"* ask parents). Never in the same reply as a new suggestion: the
+ * offer is for something about a place already on the table that no lookup could answer ("is it
+ * snobby?"), or for a question where nothing was found at all. Names compared case- and space-blind.
+ */
+export function mayOfferAsk(canAskParents: boolean, suggested: readonly string[], alreadyOffered: readonly string[]): boolean {
+  if (!canAskParents) return false;
+  const key = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
+  const before = new Set(alreadyOffered.map(key));
+  return suggested.every((name) => before.has(key(name)));
+}
+
 /** A question anywhere in the reply that offers to ask other parents, last or not. */
 export function offersToAskParents(text: string): boolean {
   return text
@@ -149,5 +162,5 @@ export const FLAG_REASON: Readonly<Record<GuardFlag, string>> = {
   not_gsm: "The reply uses characters a plain text message cannot carry (emoji or special symbols); use plain characters.",
   claims_contact: "The reply says Pando asked, texted or contacted somebody; it has not, so do not say so.",
   promises_later: "The reply promises a callback, reminder or booking; Pando cannot do that yet, so do not offer it.",
-  ask_unavailable: "The reply offers to ask other parents, which cannot be offered now (already offered in this conversation, already asked, or nobody nearby to ask); leave that offer out.",
+  ask_unavailable: "The reply offers to ask other parents, which cannot be offered now (it comes with new suggestions, it was already offered in this conversation, it was already asked, or nobody nearby can be asked); leave that offer out.",
 };

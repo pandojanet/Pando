@@ -4,7 +4,7 @@ import { MODELS, MODEL_PRICES } from "@/lib/models";
 import { marketConfig } from "@/lib/markets";
 import { familyLine } from "@/lib/intent";
 import { AGENT_SYSTEM, JANET_EXAMPLES, renderContext, type AgentContextData, type AgentState } from "@/lib/agent-voice";
-import { checkReply, endsOnAskOffer, FLAG_REASON, tidyReply, type GuardFlag } from "@/lib/agent-guard";
+import { checkReply, endsOnAskOffer, FLAG_REASON, mayOfferAsk, tidyReply, type GuardFlag } from "@/lib/agent-guard";
 import { hasContactDetail } from "@/lib/contact-details";
 import { planSegments, toGsm7 } from "@/lib/sms-segments";
 import { SMS_TEMPLATE_VERSION } from "@/lib/sms-templates";
@@ -313,7 +313,13 @@ export async function runAgentTurn(input: {
         const tidied = tidyReply(raw);
         const text = toGsm7(tidied) ?? tidied;
         const refs = Array.isArray(args.offered_refs) ? args.offered_refs.filter((r): r is string => typeof r === "string" && reg.items.has(r)) : [];
-        const guard = checkReply(text, reg.urls(), GUARD, { canAskParents: ctx.canAskParents });
+        /* Not beside a new suggestion (11 Dec): ask parents about what is already on the table, or when nothing was found. */
+        const mayAsk = mayOfferAsk(
+          ctx.canAskParents,
+          refs.map((r) => reg.items.get(r)?.name ?? r),
+          (ctx.lastState?.offered ?? []).map((o) => o.name),
+        );
+        const guard = checkReply(text, reg.urls(), GUARD, { canAskParents: mayAsk });
         meta.flags = guard.flags;
         let fix: string | null = null;
         if (guard.ok && statesFacts(text, refs.length) && rewriteLeft > 0) {
@@ -351,7 +357,7 @@ export async function runAgentTurn(input: {
           text,
           offered,
           state,
-          offersAsk: ctx.canAskParents && endsOnAskOffer(text),
+          offersAsk: mayAsk && endsOnAskOffer(text),
           shareIds: [...new Set(parents.map((p) => p.shareId).filter((id): id is string => !!id))],
           labels: [...new Set(parents.flatMap((p) => p.labels ?? []))],
           publicOnly: parents.length === 0 && offered.length > 0,

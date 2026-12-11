@@ -69,6 +69,10 @@ ok("…not a sentence that only mentions parents", !g.offersToAskParents("Parent
 ok("an offer this turn may not make is refused", g.checkReply(ASK, [], H, { canAskParents: false }).flags.includes("ask_unavailable"));
 ok("…allowed when it may", g.checkReply(ASK, [], H, { canAskParents: true }).ok);
 ok("…and not checked when the caller does not say", check(ASK).ok);
+ok("no offer beside a new suggestion", !g.mayOfferAsk(true, ["San Pascual Stables"], []));
+ok("…an offer about what is already on the table is fine", g.mayOfferAsk(true, ["san pascual  stables"], ["San Pascual Stables"]));
+ok("…and when nothing was found", g.mayOfferAsk(true, [], []));
+ok("…never when the turn may not ask at all", !g.mayOfferAsk(false, [], []));
 ok("bold", check("**Kidspace** at 10").flags.includes("markdown"));
 ok("emoji is not GSM-7", check("Kidspace at 10 🎉").flags.includes("not_gsm"));
 ok("says it asked parents", check("I've asked a few parents nearby and will let you know.").flags.includes("claims_contact"));
@@ -158,6 +162,7 @@ for (const [label, needle] of [
   ["public never worded as parents'", "never word public information as if parents said or chose it"],
   ["clarify a broad request first", "ask that one question first"],
   ["ask parents last, not first", "Offer to ask other parents last, not first"],
+  ["never beside a new suggestion", "never in the same reply as a new suggestion"],
   ["deadlines and who a place is for", "a deadline to apply or register"],
   ["neighbours' choices, as theirs", "3 parents near you go there"],
   ["anything local, not only children", "not only children's activities"],
