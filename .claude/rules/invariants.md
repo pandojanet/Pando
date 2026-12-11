@@ -21,6 +21,13 @@ path-scoped rule loads only when a matching file is opened with Read. -->
 2. **No minors.** A nomination under 18 is discarded, not stored as pending.
 3. Never present public information as human trust. Labels are **verbatim** from the
    spec and read the *source*, never who typed it.
+
+   **In the conversational agent's replies (Janet's call, 11 Dec):** public
+   information is said plainly, with no label; what Pando parents said is
+   **always** labelled as theirs ("a parent in Altadena says…", "3 parents near
+   you go there"). The first sentence stands unchanged: a web page or the digest
+   is never worded as parents' experience or choice, and the reviewer refuses it.
+   The verbatim labels stay on every other surface.
 4. A "vouched / validated by a parent" label requires `provenance = parent_submitted`
    **and** a real contributor behind it.
 5. Contributor-protection numbers are enforced **in code, never by judgement**:
