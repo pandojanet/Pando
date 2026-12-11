@@ -36,7 +36,9 @@ export type GuardFlag =
   /** Says their question is going to parents when no Ask exists for them. */
   | "claims_ask"
   /** Asks again the question the last reply asked (A1, 12 Dec: a "Yes" to an either/or met the same question). */
-  | "repeats_question";
+  | "repeats_question"
+  /** Offers to look up, find or check something it could check now (Janet's nine questions, 12 Dec: "Want me to find their hours?"). */
+  | "offers_lookup";
 
 export interface GuardHelpers {
   hasContactDetail: (text: string) => boolean;
@@ -176,6 +178,7 @@ export function checkReply(
   if (trimmed.length > AGENT_MAX_CHARS) flags.push("too_long");
   if (questionCount(trimmed) > 1 || joinedQuestions(trimmed)) flags.push("many_questions");
   if (opts.lastReply !== undefined && repeatsQuestion(trimmed, opts.lastReply)) flags.push("repeats_question");
+  if (offersLookup(trimmed)) flags.push("offers_lookup");
   if (looksLikeMarkdown(trimmed)) flags.push("markdown");
   if (trimmed && plan.encoding !== "gsm7") flags.push("not_gsm");
   if (CLAIMS_CONTACT.test(trimmed)) flags.push("claims_contact");
@@ -183,6 +186,17 @@ export function checkReply(
   if (opts.canAskParents === false && offersToAskParents(trimmed)) flags.push("ask_unavailable");
   if (opts.askOut === false && saysAsking(trimmed)) flags.push("claims_ask");
   return { ok: flags.length === 0, flags, segments: plan.segments };
+}
+
+/**
+ * "Want me to find their hours?", "Shall I check the dates?": an offer to do a lookup the agent could have done
+ * (12 Dec). Not an offer to ask parents, which is a different thing and has its own rules.
+ */
+export function offersLookup(text: string): boolean {
+  return text
+    .trim()
+    .split(/(?<=[.!?])\s+/)
+    .some((s) => /\?$/.test(s) && /\b(?:want|shall|should|would you like)\s+(?:me\s+|i\s+)?(?:to\s+)?(?:look\s+(?:up|into)|find|check|search|dig up|confirm)\b/i.test(s) && !ASK_PARENTS.test(s));
 }
 
 /* ── "Leave it" (stage 4, 12 Dec) ────────────────────────────────────────── */
@@ -270,6 +284,7 @@ export const FLAG_REASON: Readonly<Record<GuardFlag, string>> = {
   unknown_url: "The reply contains a link that no tool returned; leave links out.",
   too_long: `The reply is too long for a text; keep it under ${AGENT_MAX_CHARS} characters, ideally under 320.`,
   many_questions: "The reply asks more than one question (two joined with 'and' or 'or' count as two); keep only the one that matters most, at the end.",
+  offers_lookup: "The reply ends by offering to look up, find or check something (hours, dates, prices). Check it now with your tools and say what you found, or say plainly what you could not confirm - do not offer it.",
   repeats_question: "The reply asks again the question your last message asked. Their answer was the answer to it, even a bare 'yes' to an either/or: pick the likelier reading, say what you assumed in a few words, and give the pick - do not ask it again.",
   markdown: "The reply uses headings, bullets or bold; write it as plain sentences, like a text.",
   not_gsm: "The reply uses characters a plain text message cannot carry (emoji or special symbols); use plain characters.",

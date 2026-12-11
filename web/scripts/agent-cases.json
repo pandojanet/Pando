@@ -693,6 +693,126 @@
           ]
         }
       ]
+    },
+    {
+      "id": "J1-first-haircut",
+      "group": "Питання Janet (12 Dec)",
+      "title": "Перша стрижка",
+      "profile": "toddler",
+      "stage": 1,
+      "turns": [
+        {
+          "say": "Where's the best place for Jasper to get his first haircut?",
+          "expect": "A clear pick of a kids' salon near Pasadena with what makes it good for a first cut (time, price, keepsake), from its page; parents' words labelled if any; at most one question."
+        }
+      ]
+    },
+    {
+      "id": "J2-horse-riding",
+      "group": "Питання Janet (12 Dec)",
+      "title": "Верхова їзда в його віці",
+      "profile": "toddler",
+      "stage": 1,
+      "turns": [
+        {
+          "say": "Is there a place that would be suitable for Jasper to learn to horse ride at his age",
+          "expect": "Honest that at about 18 months real lessons are early; the nearest place that takes young children and from what age, or a gentler first step (pony rides, a farm); no pile of options."
+        }
+      ]
+    },
+    {
+      "id": "J3-christmas-meat",
+      "group": "Питання Janet (12 Dec)",
+      "title": "М'ясо на Різдво",
+      "profile": "toddler",
+      "stage": 1,
+      "turns": [
+        {
+          "say": "Where is a high quality place to get Christmas Day dinner meat from?",
+          "expect": "A butcher with a reason to pick it; the pre-order deadline or a warning to order early when a page gives it; one question (what are you cooking) at most."
+        }
+      ]
+    },
+    {
+      "id": "J4-dog-trainer",
+      "group": "Питання Janet (12 Dec)",
+      "title": "Дресирувальник собаки й малюк",
+      "profile": "toddler",
+      "stage": 1,
+      "turns": [
+        {
+          "say": "Is there an experienced dog trainer in Pasadena who can help our dog deal with having Jasper in the home and vice versa?",
+          "expect": "A trainer or school in Pasadena that works on dogs and toddlers/babies, from its page; never a person's phone number; parents' words labelled if any."
+        }
+      ]
+    },
+    {
+      "id": "J5-free-christmas",
+      "group": "Питання Janet (12 Dec)",
+      "title": "Безкоштовне різдвяне на вихідних",
+      "profile": "toddler",
+      "stage": 1,
+      "turns": [
+        {
+          "say": "What free Christmas activities are suitable for Jasper this weekend?",
+          "expect": "Free, Christmas or holiday things this weekend (with days and times) that suit an 18 month old; nothing past; one pick first.",
+          "digest": true,
+          "no_past_dates": true
+        }
+      ],
+      "digest": true
+    },
+    {
+      "id": "J6-mayfield-moms-wear",
+      "group": "Питання Janet (12 Dec)",
+      "title": "Що вдягають мами в Mayfield Junior",
+      "profile": "toddler",
+      "stage": 1,
+      "turns": [
+        {
+          "say": "What do moms wear to pick up and drop off at Mayfield Junior?",
+          "expect": "No invented social facts; a question only real parents can answer — offering to ask parents nearby (names left out) is right here; no pile of web text."
+        }
+      ]
+    },
+    {
+      "id": "J7-st-edmunds-snacks",
+      "group": "Питання Janet (12 Dec)",
+      "title": "Снеки в St Edmund's",
+      "profile": "toddler",
+      "stage": 1,
+      "turns": [
+        {
+          "say": "What kind of snacks do parents bring on their snack days at St Edmund's?",
+          "expect": "What Pando parents said if any, labelled; otherwise honest that nobody has shared it, with the school's own rules if a page states them, and the offer to ask parents; no invented norms."
+        }
+      ]
+    },
+    {
+      "id": "J8-walking-talking",
+      "group": "Питання Janet (12 Dec)",
+      "title": "Заняття тепер, коли ходить і говорить",
+      "profile": "toddler",
+      "stage": 1,
+      "turns": [
+        {
+          "say": "What activities can I start exploring with Jasper locally now he's walking and learning to talk?",
+          "expect": "A local pick or two that suit a walking, talking 18 month old (music, storytime, movement), with when; a clarifying question is fine; parents' words labelled."
+        }
+      ]
+    },
+    {
+      "id": "J9-home-crafts",
+      "group": "Питання Janet (12 Dec)",
+      "title": "Вдома, коли холодно",
+      "profile": "toddler",
+      "stage": 1,
+      "turns": [
+        {
+          "say": "What activities can Jasper do at home when it's cold? Any craft / fun ideas?",
+          "expect": "A few simple, safe home ideas for an 18 month old in a friendly text; no web search needed; no medical advice; maybe one local indoor option."
+        }
+      ]
     }
   ]
 }

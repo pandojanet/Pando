@@ -73,6 +73,10 @@ export async function agentConversation(phone: string): Promise<AgentExchange[]>
           from answers a
          where a.phone = ${phone} and a.created_at > now() - make_interval(days => ${AGENT_DAYS}::int)
            and a.question_text is not null
+           -- Only what went out unheld (12 Dec, security review): a question held as sensitive or about a
+           -- caregiver is read by a person, and its words must not ride into later prompts and their traces.
+           -- The rule earlierExchangesFor already keeps.
+           and a.status = 'sent' and a.hold_reason = 'not_held'
          order by a.created_at desc
          limit ${AGENT_EXCHANGES}
       `,
@@ -182,6 +186,26 @@ export async function childrenOf(personId: string): Promise<Array<{ birth_year: 
     return out.map((row) => ({ birth_year: row.birth_year === null ? null : Number(row.birth_year), birth_month: row.birth_month === null || row.birth_month === undefined ? null : Number(row.birth_month) }));
   });
   return r.persisted ? (r.data ?? []) : [];
+}
+
+/**
+ * Whether this number's last week holds a question that was held as sensitive or about a caregiver, or that
+ * the agent answered with care (a clinic, a condition) — 12 Dec, security review. Such words reach later
+ * turns' prompts (the classifier's last question, the agent's conversation), so the whole turn is traced
+ * as sensitive (`traceSensitive`: steps and costs kept, words withheld). Unreadable is "yes": withholding
+ * words costs a debugging view, sending them costs a parent's privacy.
+ */
+export async function historyIsSensitive(phone: string): Promise<boolean> {
+  const r = await withDb(async (db) => {
+    const out = await rows(db, sql`
+      select 1 from answers a
+       where a.phone = ${phone} and a.created_at > now() - make_interval(days => ${AGENT_DAYS}::int)
+         and (a.hold_reason in ('sensitive', 'caregiver') or (to_jsonb(a) -> 'agent_state' ->> 'care') is not null)
+       limit 1
+    `);
+    return out.length > 0;
+  });
+  return r.persisted ? r.data === true : true;
 }
 
 /* ── Dated events Pando already checked (B3) ────────────────────────────────── */

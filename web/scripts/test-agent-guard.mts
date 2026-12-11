@@ -257,6 +257,28 @@ ok("an explicit recommendation still is (6 Nov)", cap.offersSomething("I want to
 ok("the prompt answers 'we went' warmly and offers ADD", voice.AGENT_SYSTEM.includes("they reply ADD") && voice.AGENT_NOTE.shared_experience.includes("share their pleasure"));
 ok("the prompt says not to repeat a question after a bare yes", voice.AGENT_SYSTEM.includes("never ask the same question again"));
 
+console.log("\nsensitive words stay out of later turns' traces (12 Dec, security review)");
+{
+  const fsx = await import("node:fs");
+  const repoSrc = fsx.readFileSync(new URL("../lib/server/repo/agent.ts", import.meta.url), "utf8");
+  const inboundSrc = fsx.readFileSync(new URL("../lib/server/inbound.ts", import.meta.url), "utf8");
+  ok("the agent reads only what went out unheld", /and a\.status = 'sent' and a\.hold_reason = 'not_held'/.test(repoSrc));
+  ok("a week with a held sensitive or caregiver question, or a careful agent turn, is found", /hold_reason in \('sensitive', 'caregiver'\) or \(to_jsonb\(a\) -> 'agent_state' ->> 'care'\) is not null/.test(repoSrc));
+  ok("…and unreadable counts as found", /return r\.persisted \? r\.data === true : true;/.test(repoSrc));
+  ok("the turn is traced sensitive before anything reads the history",
+    inboundSrc.indexOf("(await historyIsSensitive(from))) traceSensitive();") > 0 &&
+      inboundSrc.indexOf("(await historyIsSensitive(from))) traceSensitive();") < inboundSrc.indexOf("lastExchangeFor(from)"));
+}
+
+console.log("\nno offer to look up what could be looked up now (12 Dec)");
+ok("'Want me to find their hours?' is caught", g.offersLookup("The Great Bear Cut does first haircuts. Want me to find their hours?"));
+ok("…and flagged", g.checkReply("The Great Bear Cut does first haircuts. Want me to find their hours?", [], H).flags.includes("offers_lookup"));
+ok("'Shall I check the dates for Santa Snacks?' is caught", g.offersLookup("Shall I check the dates for Santa Snacks?"));
+ok("offering to ask parents is not a lookup", !g.offersLookup("Shall I ask a few parents nearby? I'll leave your name out."));
+ok("a question to the parent is not a lookup", !g.offersLookup("What are you cooking, beef or ham?") && !g.offersLookup("Want something for rainy days too?"));
+ok("the prompt forbids opening on what parents have not shared", voice.AGENT_SYSTEM.includes("Never open with what Pando parents have not shared"));
+ok("the prompt asks for age-safe home ideas", voice.AGENT_SYSTEM.includes("nothing small enough to choke on"));
+
 console.log(`\n  ${pass} checks passed${fail > 0 ? `, ${fail} FAILED` : ""}.\n`);
 if (fail > 0) {
   for (const f of failures) console.log(`  · ${f}`);

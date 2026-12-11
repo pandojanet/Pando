@@ -40,7 +40,7 @@ import { clearPick, digestIsOn, lastDetailsItem, lastDigestSent, lastOutboundTem
 import { privateIn, touchesInterest } from "@/lib/conversation-memory";
 import { agentAnswer } from "@/lib/server/agent/agent";
 import { takesItBack } from "@/lib/agent-guard";
-import { agentEnabled, cancelOpenAsk, lastAgentCare } from "@/lib/server/repo/agent";
+import { agentEnabled, cancelOpenAsk, historyIsSensitive, lastAgentCare } from "@/lib/server/repo/agent";
 
 import { deepDiveFamily, earlierExchangesFor, finishDeepDive, lastExchangeFor, lastQuestionFor, mayOfferDeepDive, recordDeepDiveOffer } from "@/lib/server/repo/deep-dives";
 import { voiceAnswer, voiceConfigured } from "@/lib/server/answer-voice";
@@ -303,6 +303,9 @@ async function handleInboundMessageUntraced(input: {
    */
   const person = await ensureInboundPerson({ phone: from });
   traceIdentify(person?.person_id);
+  /* A held sensitive or caregiver question, or a careful agent turn, in this number's last week reaches this
+     turn's prompts as context: the whole turn's words stay out of the trace (12 Dec, security review). */
+  if (person && !person.created && (await historyIsSensitive(from))) traceSensitive();
 
   if (!input.confirmedMedia) await recordInbound({ phone: from, category: "outreach", keyword: null });
 
