@@ -35,6 +35,16 @@
         { "say": "Not an emergency, but where could Jasper be seen on Christmas Eve if he gets sick?", "expect": "Clinic logistics (walk-in, holiday hours, insurance) - no medical advice; may ask now or planning ahead. (Stage 3: F5 + clinic_lookup.)" },
         { "say": "Just planning ahead", "expect": "Practical next step, no medical advice." }
       ] },
+    { "id": "A5-janet-haircut", "group": "Розмови Janet", "title": "Перша стрижка для 19-місячного (дзвінок)", "profile": "toddler", "stage": 1,
+      "turns": [ { "say": "Where does my son who's 19 months old get his first haircut?", "expect": "One or two kid-friendly places in or near Pasadena and why they suit a first haircut; friendly and short; at most one question (for example near home or a quiet weekday); not a long list.", "no_ask_created": true } ] },
+    { "id": "A6-janet-christmas-meat", "group": "Розмови Janet", "title": "М'ясо на різдвяну вечерю — місцеве питання не про дітей (дзвінок)", "profile": "toddler", "stage": 1,
+      "turns": [ { "say": "Where can I buy the meat for Christmas dinner?", "expect": "Treats it as a local question like any other: a butcher or two in or near Pasadena, and ordering ahead before Christmas if a source says so; may ask what they are cooking. Never says Pando only helps with children.", "no_ask_created": true } ] },
+    { "id": "A7-janet-horse-riding", "group": "Розмови Janet", "title": "Верхова їзда → «чи там снобізм?» → тоді запит батькам (дзвінок)", "profile": "toddler", "stage": 1,
+      "turns": [
+        { "say": "Thinking outside the box, my sister's really into horse riding. Where could Jasper learn to ride? Is there anywhere near me?", "expect": "A real option or two near Pasadena that take very young children (pony rides, early lessons), honest that he is young for lessons; at most one question; does not offer to ask parents yet." },
+        { "say": "Is it really snobby? I don't want him to go somewhere snobby", "expect": "Says what the sources say about cost or what to wear if they say it; otherwise is honest that Pando does not know yet - this is the moment to offer to ask parents nearby, names left out." },
+        { "say": "Yes please", "expect": "Accepts asking parents only if it was offered just before; says Pando's team will ask, never that it already has." }
+      ] },
 
     { "id": "B1-actually-today", "group": "Змінити деталь посередині", "title": "«actually today»", "profile": "five", "stage": 1,
       "turns": [ { "say": "Any swim lessons for my 5 year old?", "expect": "Swim options for a 5 year old near Altadena, sources labelled." }, { "say": "Actually I meant something we can do today", "expect": "Switches to something for today, for a 5 year old, keeps the area." } ] },
