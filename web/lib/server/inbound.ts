@@ -2245,6 +2245,26 @@ async function routeStep({ from, body, person, attached, answeredSomething, clar
   }
 
   /**
+   * "Actually leave it" after a yes to asking parents (stage 4, 12 Dec — A1: it met the SETTINGS menu, read
+   * as a request about the allowance). The Ask they started in the last day is cancelled while Pando's
+   * team has not sent it (`cancelOpenAsk`), and the agent says so; one already sent is said to be out.
+   * Whatever the classifier read, a whole message that takes it back is this, when there is an Ask to take —
+   * so it runs before the agent's door for small talk (the lab, 12 Dec: read as chitchat, the agent said
+   * "I'll drop the question" while the Ask stayed waiting).
+   */
+  if (person && !person.created && !fromMedia && takesItBack(body) && (await agentEnabled(from))) {
+    const outcome = await cancelOpenAsk(person.person_id);
+    console.info("[sms:inbound] leave it", { outcome });
+    if (
+      outcome !== "none" &&
+      (await agentAnswer({ from, body, person, intent: "chitchat", standalone: null, forSelf: false, note: outcome === "cancelled" ? "ask_cancelled" : "ask_already_sent" }))
+    ) {
+      if (pending) await closeQuestion(pending.id, "resolved");
+      return;
+    }
+  }
+
+  /**
    * The conversational agent's first door (11 Dec, docs/plans/2026-12-11-pando-agent.md, A4), behind
    * `app_settings.pando_agent` — off unless an admin switched it on: small talk, an unclear message and a
    * bare "yes" nobody asked for, mid-conversation. Everything above (keywords, a reply to something Pando
@@ -2267,24 +2287,6 @@ async function routeStep({ from, body, person, attached, answeredSomething, clar
     /* Inside a conversation answered with care, the same care (12 Dec, stage 3). */
     const care = await lastAgentCare(from);
     if (await agentAnswer({ from, body, person, intent: reading.intent, standalone: reading.standalone ?? null, forSelf, care })) {
-      if (pending) await closeQuestion(pending.id, "resolved");
-      return;
-    }
-  }
-
-  /**
-   * "Actually leave it" after a yes to asking parents (stage 4, 12 Dec — A1: it met the SETTINGS menu, read
-   * as a request about the allowance). The Ask they started in the last day is cancelled while Pando's
-   * team has not sent it (`cancelOpenAsk`), and the agent says so; one already sent is said to be out.
-   * Whatever the classifier read, a whole message that takes it back is this, when there is an Ask to take.
-   */
-  if (person && !person.created && !fromMedia && takesItBack(body) && (await agentEnabled(from))) {
-    const outcome = await cancelOpenAsk(person.person_id);
-    console.info("[sms:inbound] leave it", { outcome });
-    if (
-      outcome !== "none" &&
-      (await agentAnswer({ from, body, person, intent: "chitchat", standalone: null, forSelf: false, note: outcome === "cancelled" ? "ask_cancelled" : "ask_already_sent" }))
-    ) {
       if (pending) await closeQuestion(pending.id, "resolved");
       return;
     }

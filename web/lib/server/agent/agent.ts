@@ -4,7 +4,7 @@ import { MODELS, MODEL_PRICES } from "@/lib/models";
 import { marketConfig } from "@/lib/markets";
 import { familyLine } from "@/lib/intent";
 import { AGENT_SYSTEM, JANET_EXAMPLES, renderContext, type AgentContextData, type AgentState } from "@/lib/agent-voice";
-import { checkReply, endsOnAskOffer, FLAG_REASON, mayOfferAsk, tidyReply, type GuardFlag } from "@/lib/agent-guard";
+import { checkReply, endsOnAskOffer, fillName, FLAG_REASON, mayOfferAsk, tidyReply, type GuardFlag } from "@/lib/agent-guard";
 import { hasContactDetail } from "@/lib/contact-details";
 import { planSegments, toGsm7 } from "@/lib/sms-segments";
 import { SMS_TEMPLATE_VERSION } from "@/lib/sms-templates";
@@ -14,7 +14,7 @@ import type { AgentCare } from "@/lib/demand";
 import { AGENT_NOTE, CARE_NOTE, childAgesLine, type AgentNote } from "@/lib/agent-voice";
 import { sendSms } from "@/lib/server/sms";
 import { markAnswerSent, queueAnswer } from "@/lib/server/repo/answers";
-import { agentConversation, childrenOf, recentAsks, saveAgentState, type AgentExchange } from "@/lib/server/repo/agent";
+import { agentConversation, childrenOf, recentAsks, textedToday, saveAgentState, type AgentExchange } from "@/lib/server/repo/agent";
 import { memoryFor } from "@/lib/server/repo/conversation-memory";
 import { lastDigestSent } from "@/lib/server/repo/digest-followup";
 import { areaName } from "@/lib/server/deep-dive";
@@ -102,14 +102,15 @@ function whenSaid(at: string, timeZone: string, todayIso: string): string {
   return day === todayIso ? `today ${time}` : `${d.toLocaleDateString("en-US", { weekday: "short", day: "numeric", month: "short", timeZone })} ${time}`;
 }
 
-async function buildContext(input: { conversation: AgentExchange[]; person: ColdPerson; forSelf: boolean; todayIso: string; nowLong: string; children: Array<{ birth_year: number | null; birth_month: number | null }> }) {
+async function buildContext(input: { phone: string; conversation: AgentExchange[]; person: ColdPerson; forSelf: boolean; todayIso: string; nowLong: string; children: Array<{ birth_year: number | null; birth_month: number | null }> }) {
   const { person, conversation } = input;
   const m = marketConfig(person.market_id);
-  const [asked, memory, digest, home] = await Promise.all([
+  const [asked, memory, digest, home, earlierToday] = await Promise.all([
     recentAsks(person.person_id),
     memoryFor(person.person_id),
     lastDigestSent(person.person_id),
     placeForQuestion({ question: "", profile: person.profile, marketId: person.market_id }),
+    textedToday(input.phone, m.timeZone),
   ]);
   const askable = home.near && home.near.length > 0 ? await askablePeopleNear({ near: home.near, askerId: person.person_id, marketId: person.market_id }) : 0;
   const last = [...conversation].reverse().find((c) => !c.held) ?? null;
@@ -123,7 +124,8 @@ async function buildContext(input: { conversation: AgentExchange[]; person: Cold
     home: areaName(person.profile.neighborhood) ?? person.profile.pending_place ?? null,
     forSelf: input.forSelf,
     interests: memory.map((i) => i.topic).slice(0, 12),
-    conversation: conversation.map((c: AgentExchange) => ({ when: whenSaid(c.at, m.timeZone, input.todayIso), parent: c.question, pando: c.answer, held: c.held })),
+    /* Pando's own lines with the parent's first name put back as {name}: the model never sees it (12 Dec, the greeting). */
+    conversation: conversation.map((c: AgentExchange) => ({ when: whenSaid(c.at, m.timeZone, input.todayIso), parent: c.question, pando: c.answer ? unnamed(c.answer, person.profile.first_name) : c.answer, held: c.held })),
     lastState: last?.state ?? null,
     digest: digest
       ? { date: digest.editionDate, items: digest.items.map((i, n) => ({ n: n + 1, title: i.title, when: i.when_text, place: i.place, price: i.price ?? null })) }
@@ -131,8 +133,15 @@ async function buildContext(input: { conversation: AgentExchange[]; person: Cold
     canAskParents: askable >= MIN_ASKABLE_NEAR && asked.length === 0 && !offeredAsk,
     askOffered: offeredAsk,
     asked,
+    firstToday: !earlierToday,
   };
   return data;
+}
+
+/** A reply with the parent's first name taken back out, as {name} — for the model's history and the trace. */
+function unnamed(text: string, firstName: string | null | undefined): string {
+  const name = (firstName ?? "").trim();
+  return name.length >= 2 ? text.split(name).join("{name}") : text;
 }
 
 /* ── The reviewer (A3) ──────────────────────────────────────────────────────── */
@@ -262,7 +271,7 @@ export async function runAgentTurn(input: {
   const lastSent = [...conversation].reverse().find((c) => !c.held) ?? null;
   if (lastSent?.state) reg.seed(lastSent.state.offered);
   const [ctx, prefetched] = await Promise.all([
-    buildContext({ conversation, person: input.person, forSelf: input.forSelf, todayIso: today.iso, nowLong: today.long, children }),
+    buildContext({ phone: input.phone, conversation, person: input.person, forSelf: input.forSelf, todayIso: today.iso, nowLong: today.long, children }),
     request ? findRecommendations(prefetchQuery, toolCtx, reg).catch(() => null) : Promise.resolve(null),
   ]);
   meta.prefetched = prefetched !== null;
@@ -324,7 +333,9 @@ export async function runAgentTurn(input: {
       if (send || plain) {
         const args = (send?.input ?? {}) as Record<string, unknown>;
         const raw = send ? (typeof args.text === "string" ? args.text : "") : plain;
-        const tidied = tidyReply(raw);
+        /* The parent's first name where the model wrote {name} (the greeting, 12 Dec); the model never sees it. */
+        const withToken = tidyReply(raw);
+        const tidied = fillName(withToken, input.person.profile.first_name, (n) => planSegments(n).encoding === "gsm7");
         const text = toGsm7(tidied) ?? tidied;
         const refs = Array.isArray(args.offered_refs) ? args.offered_refs.filter((r): r is string => typeof r === "string" && reg.items.has(r)) : [];
         /* Not beside a new suggestion (11 Dec): ask parents about what is already on the table, or when nothing was found. */
@@ -339,7 +350,7 @@ export async function runAgentTurn(input: {
         let fix: string | null = null;
         if (guard.ok && statesFacts(text, refs.length) && rewriteLeft > 0) {
           meta.reviewed = true;
-          const verdict = await review({ text, message: input.body, evidence: evidence.join("\n\n"), now: today.long });
+          const verdict = await review({ text: unnamed(text, input.person.profile.first_name), message: input.body, evidence: evidence.join("\n\n"), now: today.long });
           meta.usd += verdict.usd;
           fix = verdict.fix;
           meta.reviewFix = fix !== null;
@@ -369,7 +380,7 @@ export async function runAgentTurn(input: {
           open_offer: !care && typeof args.open_offer === "string" ? args.open_offer.slice(0, 200) : null,
           care,
         };
-        traceState("agent_reply", { message: input.body, lookups: meta.tools, care }, { text, offered: offered.map((o) => `${o.ref} ${o.source}`), flags: guard.flags, review_fix: meta.reviewFix });
+        traceState("agent_reply", { message: input.body, lookups: meta.tools, care }, { text: unnamed(text, input.person.profile.first_name), offered: offered.map((o) => `${o.ref} ${o.source}`), flags: guard.flags, review_fix: meta.reviewFix });
         return done({
           text,
           offered,

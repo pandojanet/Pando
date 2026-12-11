@@ -279,6 +279,19 @@ ok("a question to the parent is not a lookup", !g.offersLookup("What are you coo
 ok("the prompt forbids opening on what parents have not shared", voice.AGENT_SYSTEM.includes("Never open with what Pando parents have not shared"));
 ok("the prompt asks for age-safe home ideas", voice.AGENT_SYSTEM.includes("nothing small enough to choke on"));
 
+console.log("\na hello on the first message of the day (12 Dec)");
+const gsm = (s: string) => H.plan(s).encoding === "gsm7";
+ok("the name goes where {name} is", g.fillName("Morning {name}! I'd take Jasper to the StoryWalk.", "Sam", gsm) === "Morning Sam! I'd take Jasper to the StoryWalk.");
+ok("no name: the token and its space go", g.fillName("Morning {name}! I'd take him to the StoryWalk.", null, gsm) === "Morning! I'd take him to the StoryWalk.");
+ok("no name: 'Hi, {name}!' closes up too", g.fillName("Hi, {name}! Here's one.", "", gsm) === "Hi! Here's one.");
+ok("a name that is not a name is not used", g.fillName("Hi {name}!", "Sam <b>", gsm) === "Hi!");
+ok("a text with no token is unchanged", g.fillName("Then the StoryWalk is your pick.", "Sam", gsm) === "Then the StoryWalk is your pick.");
+const first = voice.renderContext({ now: "x", market: "Pasadena, California", family: null, home: null, forSelf: false, interests: [], conversation: [], lastState: null, digest: null, canAskParents: false, firstToday: true });
+const later = voice.renderContext({ now: "x", market: "Pasadena, California", family: null, home: null, forSelf: false, interests: [], conversation: [], lastState: null, digest: null, canAskParents: false, firstToday: false });
+ok("the first message of the day is said", first.includes("This is their first message to Pando today - greet them."));
+ok("a later one is not", !later.includes("first message to Pando today"));
+ok("the prompt greets only then, with {name}, never a guessed name", voice.AGENT_SYSTEM.includes("On their first message of the day") && voice.AGENT_SYSTEM.includes("Every later message that day: no greeting") && voice.AGENT_SYSTEM.includes("never a name you guess"));
+
 console.log(`\n  ${pass} checks passed${fail > 0 ? `, ${fail} FAILED` : ""}.\n`);
 if (fail > 0) {
   for (const f of failures) console.log(`  · ${f}`);

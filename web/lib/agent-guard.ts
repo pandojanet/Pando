@@ -199,6 +199,18 @@ export function offersLookup(text: string): boolean {
     .some((s) => /\?$/.test(s) && /\b(?:want|shall|should|would you like)\s+(?:me\s+|i\s+)?(?:to\s+)?(?:look\s+(?:up|into)|find|check|search|dig up|confirm)\b/i.test(s) && !ASK_PARENTS.test(s));
 }
 
+/**
+ * The parent's first name put into a reply where the model wrote `{name}` (12 Dec, the greeting) — the
+ * model never sees the name (the seed chat's rule, 12 Oct). No name known, or one a text message cannot
+ * carry, and the token goes with the comma or space before it: "Morning {name}!" → "Morning!".
+ */
+export function fillName(text: string, firstName: string | null | undefined, isGsm: (s: string) => boolean): string {
+  const name = (firstName ?? "").trim();
+  const usable = name && name.length <= 30 && /^[\p{L}][\p{L}'’ -]*$/u.test(name) && isGsm(name) ? name : null;
+  if (usable) return text.split("{name}").join(usable);
+  return text.replace(/[ ,]*\{name\}/g, "").replace(/^\s+/, "");
+}
+
 /* ── "Leave it" (stage 4, 12 Dec) ────────────────────────────────────────── */
 
 /**

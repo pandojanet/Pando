@@ -208,6 +208,20 @@ export async function historyIsSensitive(phone: string): Promise<boolean> {
   return r.persisted ? r.data === true : true;
 }
 
+/** Whether this number already wrote to Pando today, in the market's own day (12 Dec: the greeting). */
+export async function textedToday(phone: string, timeZone: string): Promise<boolean> {
+  const r = await withDb(async (db) => {
+    const out = await rows(db, sql`
+      select 1 from answers a
+       where a.phone = ${phone}
+         and (a.created_at at time zone ${timeZone})::date = (now() at time zone ${timeZone})::date
+       limit 1
+    `);
+    return out.length > 0;
+  });
+  return r.persisted ? r.data === true : true;
+}
+
 /* ── Dated events Pando already checked (B3) ────────────────────────────────── */
 
 export interface AgentEvent {
