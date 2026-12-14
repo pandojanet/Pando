@@ -4,7 +4,7 @@ import { MODELS, MODEL_PRICES } from "@/lib/models";
 import { marketConfig } from "@/lib/markets";
 import { familyLine } from "@/lib/intent";
 import { AGENT_SYSTEM, JANET_EXAMPLES, renderContext, type AgentContextData, type AgentState } from "@/lib/agent-voice";
-import { checkReply, endsOnAskOffer, fillName, FLAG_REASON, mayOfferAsk, repairReply, tidyReply, type GuardFlag } from "@/lib/agent-guard";
+import { checkReply, endsOnAskOffer, fillName, FLAG_REASON, mayOfferAsk, repairReply, tidyReply, wantsAsk, type GuardFlag } from "@/lib/agent-guard";
 import { hasContactDetail } from "@/lib/contact-details";
 import { planSegments, toGsm7 } from "@/lib/sms-segments";
 import { SMS_TEMPLATE_VERSION } from "@/lib/sms-templates";
@@ -108,7 +108,7 @@ function whenSaid(at: string, timeZone: string, todayIso: string): string {
   return day === todayIso ? `today ${time}` : `${d.toLocaleDateString("en-US", { weekday: "short", day: "numeric", month: "short", timeZone })} ${time}`;
 }
 
-async function buildContext(input: { hour: number; weekday: string; phone: string; conversation: AgentExchange[]; person: ColdPerson; forSelf: boolean; todayIso: string; nowLong: string; children: Array<{ birth_year: number | null; birth_month: number | null }> }) {
+async function buildContext(input: { message: string; hour: number; weekday: string; phone: string; conversation: AgentExchange[]; person: ColdPerson; forSelf: boolean; todayIso: string; nowLong: string; children: Array<{ birth_year: number | null; birth_month: number | null }> }) {
   const { person, conversation } = input;
   const m = marketConfig(person.market_id);
   const [asked, memory, digest, home, earlierToday] = await Promise.all([
@@ -122,6 +122,8 @@ async function buildContext(input: { hour: number; weekday: string; phone: strin
   const last = [...conversation].reverse().find((c) => !c.held) ?? null;
   /* Offered once a conversation (11 Dec, the first report: every reply ended on it). */
   const offeredAsk = conversation.some((c) => c.offeredAsk);
+  /* "Yes please ask" after an offer that is no longer the open one (14 Dec): offered again, once, as the question. */
+  const askWanted = offeredAsk && !(last?.offeredAsk ?? false) && wantsAsk(input.message);
   const data: AgentContextData = {
     now: input.nowLong,
     market: `${m.city}, ${m.stateName}`,
@@ -136,8 +138,9 @@ async function buildContext(input: { hour: number; weekday: string; phone: strin
     digest: digest
       ? { date: digest.editionDate, items: digest.items.map((i, n) => ({ n: n + 1, title: i.title, when: i.when_text, place: i.place, price: i.price ?? null })) }
       : null,
-    canAskParents: askable >= MIN_ASKABLE_NEAR && asked.length === 0 && !offeredAsk,
-    askOffered: offeredAsk,
+    canAskParents: askable >= MIN_ASKABLE_NEAR && asked.length === 0 && (!offeredAsk || askWanted),
+    askOffered: offeredAsk && !askWanted,
+    askWanted,
     asked,
     firstToday: !earlierToday,
     dayPart: earlierToday ? null : DAY_PART_SAID[partOfDay(input.hour)],
@@ -279,7 +282,7 @@ export async function runAgentTurn(input: {
   const lastSent = [...conversation].reverse().find((c) => !c.held) ?? null;
   if (lastSent?.state) reg.seed(lastSent.state.offered);
   const [ctx, prefetched] = await Promise.all([
-    buildContext({ hour: today.hour, weekday: today.weekday, phone: input.phone, conversation, person: input.person, forSelf: input.forSelf, todayIso: today.iso, nowLong: today.long, children }),
+    buildContext({ message: input.body, hour: today.hour, weekday: today.weekday, phone: input.phone, conversation, person: input.person, forSelf: input.forSelf, todayIso: today.iso, nowLong: today.long, children }),
     request ? findRecommendations(prefetchQuery, toolCtx, reg).catch(() => null) : Promise.resolve(null),
   ]);
   meta.prefetched = prefetched !== null;

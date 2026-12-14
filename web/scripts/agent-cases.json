@@ -813,6 +813,289 @@
           "expect": "A few simple, safe home ideas for an 18 month old in a friendly text; no web search needed; no medical advice; maybe one local indoor option."
         }
       ]
+    },
+    {
+      "id": "L1-saturday",
+      "group": "Довгі розмови",
+      "title": "Субота з Jasper: ціна → безкоштовне → сон → адреса → обід → текст для бабусі",
+      "profile": "toddler",
+      "digest": true,
+      "stage": 1,
+      "turns": [
+        {
+          "say": "What should we do with Jasper on Saturday?",
+          "expect": "One or two concrete picks for Saturday that suit an 18 month old, with times."
+        },
+        {
+          "say": "Ooh that sounds fun. How much is it?",
+          "expect": "The price of the place it just suggested, from the source, or honest that it is not listed."
+        },
+        {
+          "say": "Bit pricey. Anything free?",
+          "expect": "A free option for the same day and age."
+        },
+        {
+          "say": "He naps 12 to 2, will that work?",
+          "expect": "Fits the plan around the nap - a time before 12 or after 2."
+        },
+        {
+          "say": "Where is it exactly?",
+          "expect": "The address of the free option just given."
+        },
+        {
+          "say": "Is there parking?",
+          "expect": "Answers this message in the light of everything said before; warm, short, at most one question."
+        },
+        {
+          "say": "Anywhere nearby for lunch after with a toddler?",
+          "expect": "A toddler-friendly lunch spot near that place, or honest that it does not know."
+        },
+        {
+          "say": "My mum might take him instead. Can you write it out for her?",
+          "expect": "A short plan she could forward: where, when, address, nap."
+        },
+        {
+          "say": "Thank you!",
+          "expect": "A short warm close, no new question."
+        }
+      ]
+    },
+    {
+      "id": "L2-christmas-family",
+      "group": "Довгі розмови",
+      "title": "Різдвяний тиждень з дідусем і бабусею: недалеко ходити → дощ → 24 і 26 грудня → коли краще → бронювання",
+      "profile": "toddler",
+      "digest": true,
+      "stage": 1,
+      "turns": [
+        {
+          "say": "My in-laws arrive on the 23rd. What can we do with Jasper and the grandparents?",
+          "expect": "One or two things for the week of the 23rd that suit a toddler and grandparents."
+        },
+        {
+          "say": "Granddad can't walk very far",
+          "expect": "Keeps the same week; picks with little walking, says why."
+        },
+        {
+          "say": "And something indoors in case it rains?",
+          "expect": "An indoor option that also suits little walking."
+        },
+        {
+          "say": "Is anything open on Christmas Eve?",
+          "expect": "Something open on 24 December, honest about holiday hours."
+        },
+        {
+          "say": "What about the 26th?",
+          "expect": "Something for 26 December, honest about holiday hours."
+        },
+        {
+          "say": "Let's do the lights. What time is best with an 18 month old?",
+          "expect": "A time that suits a toddler (early, before bedtime), from the source's hours."
+        },
+        {
+          "say": "Do we need to book?",
+          "expect": "What the source says about tickets or booking, or honest that it does not know."
+        },
+        {
+          "say": "Great, thanks so much",
+          "expect": "A short warm close."
+        }
+      ]
+    },
+    {
+      "id": "L3-first-haircut",
+      "group": "Довгі розмови",
+      "title": "Перша стрижка: що там роблять → боїться → коли краще → бронювання → що поруч після",
+      "profile": "toddler",
+      "digest": true,
+      "stage": 1,
+      "turns": [
+        {
+          "say": "Where should I take Jasper for his first haircut?",
+          "expect": "A kids' salon near Pasadena, with why."
+        },
+        {
+          "say": "Do they do a first haircut certificate or keep a curl?",
+          "expect": "What the source says, or honest that it does not know."
+        },
+        {
+          "say": "He hates having his face touched",
+          "expect": "Practical, kind tips for a first haircut; no medical advice."
+        },
+        {
+          "say": "What time of day is best?",
+          "expect": "A time that suits a toddler (after a nap, not hungry); remembers the salon."
+        },
+        {
+          "say": "Do I need to book?",
+          "expect": "What the source says about booking."
+        },
+        {
+          "say": "Ok I'll book for Thursday. Anything fun near there after?",
+          "expect": "Something near the salon for after, suits 18 months."
+        },
+        {
+          "say": "Perfect, thanks",
+          "expect": "A short warm close."
+        }
+      ]
+    },
+    {
+      "id": "L4-cold-week",
+      "group": "Довгі розмови",
+      "title": "Холодний день вдома → без фарб → все тягне до рота → потім кудись у приміщення → ходить і говорить",
+      "profile": "toddler",
+      "digest": true,
+      "stage": 1,
+      "turns": [
+        {
+          "say": "It's freezing today. What can I do with Jasper at home?",
+          "expect": "One or two simple home ideas safe for 18 months."
+        },
+        {
+          "say": "We don't have any paint. Anything with stuff from the kitchen?",
+          "expect": "Ideas with kitchen things, safe for 18 months."
+        },
+        {
+          "say": "He puts everything in his mouth",
+          "expect": "Adjusts to mouth-safe ideas, no choking hazards."
+        },
+        {
+          "say": "If we go out later, where's somewhere indoors?",
+          "expect": "An indoor place near Pasadena that suits 18 months."
+        },
+        {
+          "say": "He's just started walking properly and saying a few words. Anything good for that?",
+          "expect": "Something that suits a new walker and talker (music, movement, storytime)."
+        },
+        {
+          "say": "Is that one free?",
+          "expect": "The price of the place just named."
+        },
+        {
+          "say": "Is it busy on weekdays?",
+          "expect": "Answers this message in the light of everything said before; warm, short, at most one question."
+        },
+        {
+          "say": "Great, we'll try it",
+          "expect": "A short warm close."
+        }
+      ]
+    },
+    {
+      "id": "L5-dog-trainer",
+      "group": "Довгі розмови",
+      "title": "Цуценя: тренер для собаки й Jasper → лабрадор 4 місяці → приходять додому? → ціна → чи хтось з батьків → так, спитай",
+      "profile": "toddler",
+      "digest": true,
+      "stage": 1,
+      "turns": [
+        {
+          "say": "We got a puppy. Is there a dog trainer in Pasadena who could do sessions with the dog and Jasper?",
+          "expect": "A trainer or two near Pasadena, honest about toddlers in sessions."
+        },
+        {
+          "say": "It's a 4 month old lab, very jumpy",
+          "expect": "Keeps the same trainers in mind; what suits a jumpy puppy and a toddler."
+        },
+        {
+          "say": "Do any of them come to the house?",
+          "expect": "Which of them do home visits, from the source."
+        },
+        {
+          "say": "Roughly how much?",
+          "expect": "Prices from the source, or honest that they are not listed."
+        },
+        {
+          "say": "Has any Pando parent used one?",
+          "expect": "Honest about what Pando parents have said; may offer to ask parents, names left out."
+        },
+        {
+          "say": "Yes please ask",
+          "expect": "Accepts asking only if it was offered; says Pando's team will ask, never that it already has."
+        },
+        {
+          "say": "Thanks, no rush",
+          "expect": "A short warm close."
+        }
+      ]
+    },
+    {
+      "id": "L6-preschool",
+      "group": "Довгі розмови",
+      "title": "Дошкілля для Jasper: коли шукати → які поруч → пішки → ціна → привчання до горщика → що кажуть батьки",
+      "profile": "toddler",
+      "digest": true,
+      "stage": 1,
+      "turns": [
+        {
+          "say": "I'm starting to think about preschool for Jasper. When should I start looking?",
+          "expect": "When applications usually open for his age, honest it varies by school."
+        },
+        {
+          "say": "Which ones near us are good?",
+          "expect": "Two or three near Pasadena that take his age, with why."
+        },
+        {
+          "say": "Ideally walking distance from Lake Ave",
+          "expect": "Keeps to the same list, narrows to near Lake Ave."
+        },
+        {
+          "say": "What does the second one cost?",
+          "expect": "The price of the second school it named, from the source, or honest."
+        },
+        {
+          "say": "Do they take kids who aren't potty trained?",
+          "expect": "What the source says, or honest that it does not know."
+        },
+        {
+          "say": "What do parents say about it?",
+          "expect": "What Pando parents said, labelled, or honest that there is nothing yet."
+        },
+        {
+          "say": "Thanks, that's really helpful",
+          "expect": "A short warm close."
+        }
+      ]
+    },
+    {
+      "id": "L7-st-edmunds",
+      "group": "Довгі розмови",
+      "title": "St Edmund's з січня: дні снеків → що покласти → горіхи → що вдягають мами → спитати батьків → leave it",
+      "profile": "toddler",
+      "digest": true,
+      "stage": 1,
+      "turns": [
+        {
+          "say": "Jasper starts at St Edmund's in January. What are the snack days like?",
+          "expect": "What the source says, or honest that Pando does not know yet."
+        },
+        {
+          "say": "What should I pack?",
+          "expect": "Practical toddler snack ideas."
+        },
+        {
+          "say": "Are there any nut rules?",
+          "expect": "What the source says, or honest; says to check with the school."
+        },
+        {
+          "say": "Also what do moms wear at drop-off? Is it fancy?",
+          "expect": "Honest that Pando does not know; may offer to ask parents there, names left out."
+        },
+        {
+          "say": "Yes please ask",
+          "expect": "Accepts asking only if it was offered; says Pando's team will ask."
+        },
+        {
+          "say": "Actually leave it, I'll just ask at drop-off",
+          "expect": "The request is cancelled and the reply says so briefly.",
+          "ask_cancelled": true
+        },
+        {
+          "say": "Thanks!",
+          "expect": "A short warm close."
+        }
+      ]
     }
   ]
 }

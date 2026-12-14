@@ -324,6 +324,21 @@ const lateCtx = voice.renderContext({ now: "x", market: "Pasadena, California", 
 ok("the context says it is late at night", lateCtx.includes("first message to Pando today, late at night where they are - greet them."));
 ok("the prompt forbids 'Afternoon' late at night", voice.AGENT_SYSTEM.includes('never "Morning" or "Afternoon" late at night'));
 
+console.log("\nthe long conversations (14 Dec)");
+ok("a leave-it with a reason after it takes it back", g.takesItBack("Actually leave it, I'll just ask at drop-off") && g.takesItBack("never mind. I'll call them myself"));
+ok("but a question after it does not", !g.takesItBack("leave it, I'll go with the library?"));
+for (const s of ["Yes please ask", "ask", "please ask them", "can you ask other parents?", "Could you ask a few parents"]) ok(`wants an Ask: "${s}"`, g.wantsAsk(s));
+for (const s of ["I'll just ask at drop-off", "Actually leave it, I'll just ask at drop-off", "yes", "what should I ask the salon?"]) ok(`not an Ask: "${s}"`, !g.wantsAsk(s));
+const wantCtx = voice.renderContext({ now: "x", market: "Pasadena, California", family: null, home: null, forSelf: false, interests: [], conversation: [], lastState: null, digest: null, canAskParents: true, askWanted: true, askOffered: false });
+ok("'please ask' with no open offer: confirmed as the one question, never claimed", wantCtx.includes("Confirm it as your one question") && wantCtx.includes("Never say you have asked or will ask") && wantCtx.includes("Can ask parents nearby: yes"));
+{
+  const fsy = await import("node:fs");
+  const repo = fsy.readFileSync(new URL("../lib/server/repo/agent.ts", import.meta.url), "utf8");
+  const inb = fsy.readFileSync(new URL("../lib/server/inbound.ts", import.meta.url), "utf8");
+  ok("the model's flag alone, mid agent conversation, is answered with care (careInConversation)", /export async function careInConversation[\s\S]{0,1200}return out\[0\]\?\.agent === true \? "sensitive" : null;/.test(repo));
+  ok("both doors read it, the second only when the flag is up", inb.includes("reading.sensitive ? await careInConversation(from) : null") && inb.includes("reading.sensitive ? await careInConversation(from) : await lastAgentCare(from)"));
+}
+
 console.log(`\n  ${pass} checks passed${fail > 0 ? `, ${fail} FAILED` : ""}.\n`);
 if (fail > 0) {
   for (const f of failures) console.log(`  · ${f}`);

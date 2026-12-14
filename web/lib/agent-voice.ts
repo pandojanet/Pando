@@ -151,6 +151,8 @@ export interface AgentContextData {
   dayPart?: string | null;
   /** A reply in this conversation already offered to ask parents nearby, so it is not offered again. */
   askOffered?: boolean;
+  /** They asked Pando to ask parents, and no offer of it is open (`wantsAsk`): it is confirmed as the one question. */
+  askWanted?: boolean;
   /** Network Asks started for them in the last week (their question and where it stands), so a second yes is not a second Ask. */
   asked?: Array<{ question: string; status: string }>;
 }
@@ -168,6 +170,9 @@ export function renderContext(ctx: AgentContextData): string {
       ? "Can ask parents nearby: no - you already offered it earlier in this conversation; do not offer it again."
       : `Can ask parents nearby: ${ctx.canAskParents ? "yes" : "no"}.`,
   );
+  if (ctx.askWanted && ctx.canAskParents) {
+    lines.push('They are asking you to ask parents nearby, and no offer of yours is open right now. Confirm it as your one question, saying what you would ask ("Shall I ask a few parents nearby whether ...? I\'ll leave your name out.") - their yes starts it. Never say you have asked or will ask.');
+  }
   for (const a of ctx.asked ?? []) {
     lines.push(`Already being asked of parents nearby for them (Pando's team handles it; do not offer it again): "${a.question}" - ${a.status}.`);
   }

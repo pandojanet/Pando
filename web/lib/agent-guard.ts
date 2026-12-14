@@ -235,8 +235,22 @@ export function repairReply(text: string, flags: readonly GuardFlag[], lastReply
  * "cancel that". The whole message, so "leave it to me to choose" or "no need for a car" is not one.
  */
 export function takesItBack(text: string): boolean {
-  return /^(?:(?:actually|ok|okay|oh|hmm|sorry|no)[,.!]?\s+)*(?:please\s+)?(?:leave it|never ?mind|no need|don'?t (?:bother|ask|worry)|cancel(?: that| it| the (?:question|request|ask))?|forget it|scratch that|skip it|no thanks?)(?:[,.!]?\s+(?:then|please|for now|thanks?|thank you|after all))*[.!]*$/i.test(
+  return /^(?:(?:actually|ok|okay|oh|hmm|sorry|no)[,.!]?\s+)*(?:please\s+)?(?:leave it|never ?mind|no need|don'?t (?:bother|ask|worry)|cancel(?: that| it| the (?:question|request|ask))?|forget it|scratch that|skip it|no thanks?)(?:[,.!]?\s+(?:then|please|for now|thanks?|thank you|after all))*(?:[,.;!]+\s*(?:i'?ll|i will|we'?ll|i can|i'?m going to|i'?ve got it)\b[^?]*)?[.!]*$/i.test(
     text.trim(),
+  );
+}
+
+/**
+ * The parent asks Pando to ask parents in so many words — "Yes please ask", "can you ask other parents?"
+ * (14 Dec, the long conversations: offered four replies earlier, it was no longer the open offer, and the
+ * agent said it would ask). Not an Ask by itself: the agent turns it into the offer, and their yes starts it.
+ * "I'll just ask at drop-off" is not this.
+ */
+export function wantsAsk(text: string): boolean {
+  const t = text.trim().replace(/[’]/g, "'");
+  return (
+    /^(?:(?:yes|yeah|yep|ok|okay|sure|please|oh)[,.!]?\s+)*(?:please\s+)?(?:do\s+)?ask(?:\s+(?:them|parents|other parents|around|people|please|away))*[.!]*$/i.test(t) ||
+    /\b(?:can|could|would|will) you (?:please )?ask (?:some |a few |other |the )?(?:parents|other parents|around|people)\b/i.test(t)
   );
 }
 

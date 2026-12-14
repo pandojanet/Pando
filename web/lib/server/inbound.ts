@@ -40,7 +40,7 @@ import { clearPick, digestIsOn, lastDetailsItem, lastDigestSent, lastOutboundTem
 import { privateIn, touchesInterest } from "@/lib/conversation-memory";
 import { agentAnswer } from "@/lib/server/agent/agent";
 import { takesItBack } from "@/lib/agent-guard";
-import { agentEnabled, cancelOpenAsk, historyIsSensitive, lastAgentCare } from "@/lib/server/repo/agent";
+import { agentEnabled, cancelOpenAsk, careInConversation, historyIsSensitive, lastAgentCare } from "@/lib/server/repo/agent";
 
 import { deepDiveFamily, earlierExchangesFor, finishDeepDive, lastExchangeFor, lastQuestionFor, mayOfferDeepDive, recordDeepDiveOffer } from "@/lib/server/repo/deep-dives";
 import { voiceAnswer, voiceConfigured } from "@/lib/server/answer-voice";
@@ -2209,7 +2209,8 @@ async function routeStep({ from, body, person, attached, answeredSomething, clar
        Janet's Christmas Eve question met the crisis list): the model's flag alone does not lift it when
        no rule and no medical word reads it (`agentMayAnswer`); the agent's door below answers it with
        the same care. With the agent off, or anything a rule reads, nothing changes. */
-    const careBefore = person && ruled === "ordinary" && reading.sensitive ? await lastAgentCare(from) : null;
+    /* And any reply in a conversation the agent is having, answered with "sensitive" care (14 Dec, `careInConversation`). */
+    const careBefore = person && ruled === "ordinary" && reading.sensitive ? await careInConversation(from) : null;
     const carried = careBefore !== null && agentMayAnswer(body, true, careBefore) !== null && (await agentEnabled(from));
     const urgent =
       (reading.intent === "contribute" || carried) && ruled === "ordinary" ? ruled : escalateSensitivity(ruled, reading.sensitive);
@@ -2697,7 +2698,7 @@ async function routeStep({ from, body, person, attached, answeredSomething, clar
    */
   const agentCare =
     person && profileNow && !fromMedia && reading.intent === "ask_recommendation" && !followsHeld && !exchange?.held && !answerMentionsCaregiver(asked)
-      ? agentMayAnswer(asked, reading.sensitive, await lastAgentCare(from))
+      ? agentMayAnswer(asked, reading.sensitive, reading.sensitive ? await careInConversation(from) : await lastAgentCare(from))
       : null;
   if (
     person &&

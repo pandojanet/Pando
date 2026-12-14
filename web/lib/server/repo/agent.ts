@@ -157,6 +157,30 @@ export async function lastAgentCare(phone: string): Promise<AgentCare | null> {
 }
 
 /**
+ * The care a message gets when only the classifier's `sensitive` flag reads anything in it, inside a
+ * conversation the agent is having (14 Dec, the long conversations: "He puts everything in his mouth" after
+ * home craft ideas, and "Are there any nut rules?" about a school's snack days, met 911, 988 and a legal
+ * line). The care of the agent's last reply when it had one; else "sensitive" when the last reply in the
+ * last two hours was the agent's; else null, and the old path's net stands. The rules and the medical words
+ * still decide first (`agentMayAnswer`).
+ */
+export async function careInConversation(phone: string): Promise<AgentCare | null> {
+  const r = await withDb(async (db) => {
+    const out = await rows(db, sql`
+      select to_jsonb(a) -> 'agent_state' ->> 'care' as care,
+             jsonb_typeof(to_jsonb(a) -> 'agent_state') = 'object' as agent
+        from answers a
+       where a.phone = ${phone} and a.status = 'sent' and a.created_at > now() - interval '2 hours'
+       order by a.created_at desc limit 1
+    `);
+    const care = out[0]?.care;
+    if (care === "logistics" || care === "sensitive") return care;
+    return out[0]?.agent === true ? "sensitive" : null;
+  });
+  return r.persisted ? (r.data ?? null) : null;
+}
+
+/**
  * "Actually leave it" after a yes to asking parents (stage 4, 12 Dec): the Ask this parent started in the
  * last day is cancelled while Pando's team has not sent it yet. One that already went to parents cannot be
  * taken back, and the reply says so. Counts only in the log.
