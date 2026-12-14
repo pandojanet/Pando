@@ -4,14 +4,14 @@ import { MODELS, MODEL_PRICES } from "@/lib/models";
 import { marketConfig } from "@/lib/markets";
 import { familyLine } from "@/lib/intent";
 import { AGENT_SYSTEM, JANET_EXAMPLES, renderContext, type AgentContextData, type AgentState } from "@/lib/agent-voice";
-import { checkReply, endsOnAskOffer, fillName, FLAG_REASON, mayOfferAsk, tidyReply, type GuardFlag } from "@/lib/agent-guard";
+import { checkReply, endsOnAskOffer, fillName, FLAG_REASON, mayOfferAsk, repairReply, tidyReply, type GuardFlag } from "@/lib/agent-guard";
 import { hasContactDetail } from "@/lib/contact-details";
 import { planSegments, toGsm7 } from "@/lib/sms-segments";
 import { SMS_TEMPLATE_VERSION } from "@/lib/sms-templates";
 import { askOfferRich } from "@/lib/sms-rich";
 import { tracedFetch, traceSensitive, traceState } from "@/lib/server/trace";
 import type { AgentCare } from "@/lib/demand";
-import { AGENT_NOTE, CARE_NOTE, childAgesLine, type AgentNote } from "@/lib/agent-voice";
+import { AGENT_NOTE, CARE_NOTE, childAgesLine, DAY_PART_SAID, greetingIdea, partOfDay, type AgentNote } from "@/lib/agent-voice";
 import { sendSms } from "@/lib/server/sms";
 import { markAnswerSent, queueAnswer } from "@/lib/server/repo/answers";
 import { agentConversation, childrenOf, recentAsks, textedToday, saveAgentState, type AgentExchange } from "@/lib/server/repo/agent";
@@ -73,6 +73,8 @@ export interface AgentMeta {
   usd: number;
   /** Why the old path answered instead, when it did. */
   fallback: string | null;
+  /** A sentence was taken out after the rewrite (`repairReply`) instead of falling back. */
+  repaired?: boolean;
 }
 
 export interface AgentTurn {
@@ -87,11 +89,15 @@ export interface AgentTurn {
 
 /* ── The context ────────────────────────────────────────────────────────────── */
 
-function marketToday(timeZone: string, at = new Date()): { iso: string; long: string } {
+function marketToday(timeZone: string, at = new Date()): { iso: string; long: string; hour: number; weekday: string } {
   const iso = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(at);
   const date = at.toLocaleDateString("en-US", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone });
   const time = at.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone });
-  return { iso, long: `${date}, ${time}` };
+  /* Hours and minutes, then the hours: the SMS lab answers "12" to an hour-only formatter (its daytime switch for quiet
+     hours), and a midnight hello there said "Afternoon" (14 Dec). Same hour in production either way. */
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hour12: false }).format(at).slice(0, 2)) % 24;
+  const weekday = at.toLocaleDateString("en-US", { weekday: "long", timeZone });
+  return { iso, long: `${date}, ${time}`, hour, weekday };
 }
 
 function whenSaid(at: string, timeZone: string, todayIso: string): string {
@@ -102,7 +108,7 @@ function whenSaid(at: string, timeZone: string, todayIso: string): string {
   return day === todayIso ? `today ${time}` : `${d.toLocaleDateString("en-US", { weekday: "short", day: "numeric", month: "short", timeZone })} ${time}`;
 }
 
-async function buildContext(input: { phone: string; conversation: AgentExchange[]; person: ColdPerson; forSelf: boolean; todayIso: string; nowLong: string; children: Array<{ birth_year: number | null; birth_month: number | null }> }) {
+async function buildContext(input: { hour: number; weekday: string; phone: string; conversation: AgentExchange[]; person: ColdPerson; forSelf: boolean; todayIso: string; nowLong: string; children: Array<{ birth_year: number | null; birth_month: number | null }> }) {
   const { person, conversation } = input;
   const m = marketConfig(person.market_id);
   const [asked, memory, digest, home, earlierToday] = await Promise.all([
@@ -134,6 +140,8 @@ async function buildContext(input: { phone: string; conversation: AgentExchange[
     askOffered: offeredAsk,
     asked,
     firstToday: !earlierToday,
+    dayPart: earlierToday ? null : DAY_PART_SAID[partOfDay(input.hour)],
+    greeting: earlierToday ? null : greetingIdea({ hour: input.hour, weekday: input.weekday, month: Number(input.todayIso.slice(5, 7)), day: Number(input.todayIso.slice(8, 10)), seed: person.person_id }),
   };
   return data;
 }
@@ -271,7 +279,7 @@ export async function runAgentTurn(input: {
   const lastSent = [...conversation].reverse().find((c) => !c.held) ?? null;
   if (lastSent?.state) reg.seed(lastSent.state.offered);
   const [ctx, prefetched] = await Promise.all([
-    buildContext({ phone: input.phone, conversation, person: input.person, forSelf: input.forSelf, todayIso: today.iso, nowLong: today.long, children }),
+    buildContext({ hour: today.hour, weekday: today.weekday, phone: input.phone, conversation, person: input.person, forSelf: input.forSelf, todayIso: today.iso, nowLong: today.long, children }),
     request ? findRecommendations(prefetchQuery, toolCtx, reg).catch(() => null) : Promise.resolve(null),
   ]);
   meta.prefetched = prefetched !== null;
@@ -370,7 +378,16 @@ export async function runAgentTurn(input: {
           });
           continue;
         }
-        if (!guard.ok) return done(null, `guard:${guard.flags.join(",")}`);
+        /* After its rewrite, a reply whose only fault is a lookup offer or a repeated question loses that sentence, not the whole answer. */
+        let sendText = text;
+        if (!guard.ok) {
+          const repaired = repairReply(text, guard.flags, lastSent?.answer ?? null);
+          const again = repaired ? checkReply(repaired, reg.urls(), GUARD, { canAskParents: mayAsk, askOut: (ctx.asked ?? []).length > 0, lastReply: lastSent?.answer ?? null }) : null;
+          if (!repaired || !again?.ok) return done(null, `guard:${guard.flags.join(",")}`);
+          meta.flags = [...guard.flags];
+          meta.repaired = true;
+          sendText = repaired;
+        }
         const offered = refs.map((r) => reg.items.get(r)!).filter(Boolean);
         const parents = offered.filter((o) => o.source === "parents");
         const state: AgentState = {
@@ -380,12 +397,12 @@ export async function runAgentTurn(input: {
           open_offer: !care && typeof args.open_offer === "string" ? args.open_offer.slice(0, 200) : null,
           care,
         };
-        traceState("agent_reply", { message: input.body, lookups: meta.tools, care }, { text: unnamed(text, input.person.profile.first_name), offered: offered.map((o) => `${o.ref} ${o.source}`), flags: guard.flags, review_fix: meta.reviewFix });
+        traceState("agent_reply", { message: input.body, lookups: meta.tools, care }, { text: unnamed(sendText, input.person.profile.first_name), offered: offered.map((o) => `${o.ref} ${o.source}`), flags: guard.flags, review_fix: meta.reviewFix });
         return done({
-          text,
+          text: sendText,
           offered,
           state,
-          offersAsk: mayAsk && endsOnAskOffer(text),
+          offersAsk: mayAsk && endsOnAskOffer(sendText),
           shareIds: [...new Set(parents.map((p) => p.shareId).filter((id): id is string => !!id))],
           labels: [...new Set(parents.flatMap((p) => p.labels ?? []))],
           publicOnly: parents.length === 0 && offered.length > 0,

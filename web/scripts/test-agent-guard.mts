@@ -292,6 +292,38 @@ ok("the first message of the day is said", first.includes("This is their first m
 ok("a later one is not", !later.includes("first message to Pando today"));
 ok("the prompt greets only then, with {name}, never a guessed name", voice.AGENT_SYSTEM.includes("On their first message of the day") && voice.AGENT_SYSTEM.includes("Every later message that day: no greeting") && voice.AGENT_SYSTEM.includes("never a name you guess"));
 
+console.log("\nthe first hello of the day varies (12 Dec)");
+const seeds = Array.from({ length: 12 }, (_, i) => `person-${i}`);
+const mornings = new Set(seeds.map((seed) => voice.greetingIdea({ hour: 9, weekday: "Tuesday", month: 12, day: 15, seed })));
+ok("twelve parents on one morning get at least four different hellos", mornings.size >= 4, [...mornings].join(" | "));
+ok("one parent on one day gets the same one", voice.greetingIdea({ hour: 9, weekday: "Tuesday", month: 12, day: 15, seed: "p" }) === voice.greetingIdea({ hour: 9, weekday: "Tuesday", month: 12, day: 15, seed: "p" }));
+const days = new Set(Array.from({ length: 10 }, (_, d) => voice.greetingIdea({ hour: 9, weekday: "Tuesday", month: 11, day: d + 1, seed: "p" })));
+ok("one parent over ten days gets at least three", days.size >= 3, [...days].join(" | "));
+ok("late at night it says so", /late|still going|Hi \{name\}!/.test(voice.greetingIdea({ hour: 23, weekday: "Sunday", month: 11, day: 3, seed: "p" })));
+ok("Christmas Day is Christmas", voice.greetingIdea({ hour: 10, weekday: "Friday", month: 12, day: 25, seed: "p" }) === "Merry Christmas, {name}!");
+ok("every idea carries {name} for Pando to fill", seeds.every((seed) => voice.greetingIdea({ hour: 15, weekday: "Saturday", month: 12, day: 12, seed }).includes("{name}")));
+const withIdea = voice.renderContext({ now: "x", market: "Pasadena, California", family: null, home: null, forSelf: false, interests: [], conversation: [], lastState: null, digest: null, canAskParents: false, firstToday: true, greeting: "Happy Tuesday, {name}!" });
+ok("the idea is in the context", withIdea.includes('One way today: "Happy Tuesday, {name}!"'));
+ok("the prompt asks to vary it", voice.AGENT_SYSTEM.includes("vary it"));
+
+console.log("\na hello is never a question; a lookup offer is taken out, not the answer (12 Dec)");
+const allIdeas = new Set<string>();
+for (const hour of [7, 10, 14, 19, 23]) for (const weekday of ["Monday", "Friday", "Saturday"]) for (const day of [5, 12, 20]) for (const seed of seeds) allIdeas.add(voice.greetingIdea({ hour, weekday, month: 12, day, seed }));
+ok("no greeting idea asks anything", [...allIdeas].every((s) => !s.includes("?")), [...allIdeas].filter((s) => s.includes("?")).join(" | "));
+const good = "Hi Sam! I'd try The Great Bear Cut in Pasadena. Its first haircut package starts at $37 with a keepsake certificate. Want me to find their hours?";
+const fixed = g.repairReply(good, ["offers_lookup"], null);
+ok("the lookup offer goes, the answer stays", fixed === "Hi Sam! I'd try The Great Bear Cut in Pasadena. Its first haircut package starts at $37 with a keepsake certificate.", String(fixed));
+ok("…and then passes", fixed !== null && g.checkReply(fixed, [], H).ok);
+ok("a repeated question goes", g.repairReply("Then the StoryWalk is your pick. Which is it today, outdoors or indoors?", ["repeats_question"], lastSaid) === "Then the StoryWalk is your pick.");
+ok("anything else wrong is not repaired", g.repairReply(good + " Call 626-555-0101.", ["offers_lookup", "contact_detail"], null) === null);
+ok("nothing left is not a reply", g.repairReply("Want me to find their hours?", ["offers_lookup"], null) === null);
+
+console.log("\nthe hello matches the part of the day (12 Dec)");
+ok("23:48 is late at night, 9 is morning, 15 afternoon, 19 evening", voice.partOfDay(23) === "late" && voice.partOfDay(9) === "morning" && voice.partOfDay(15) === "afternoon" && voice.partOfDay(19) === "evening");
+const lateCtx = voice.renderContext({ now: "x", market: "Pasadena, California", family: null, home: null, forSelf: false, interests: [], conversation: [], lastState: null, digest: null, canAskParents: false, firstToday: true, dayPart: voice.DAY_PART_SAID.late, greeting: "Hi {name}, you're up late!" });
+ok("the context says it is late at night", lateCtx.includes("first message to Pando today, late at night where they are - greet them."));
+ok("the prompt forbids 'Afternoon' late at night", voice.AGENT_SYSTEM.includes('never "Morning" or "Afternoon" late at night'));
+
 console.log(`\n  ${pass} checks passed${fail > 0 ? `, ${fail} FAILED` : ""}.\n`);
 if (fail > 0) {
   for (const f of failures) console.log(`  · ${f}`);

@@ -211,6 +211,23 @@ export function fillName(text: string, firstName: string | null | undefined, isG
   return text.replace(/[ ,]*\{name\}/g, "").replace(/^\s+/, "");
 }
 
+/**
+ * A reply whose only faults, after its one rewrite, are an offer to look something up or a question its last
+ * reply already asked: those sentences taken out, rather than the whole answer dropped for the old path's
+ * (12 Dec — a good first-haircut answer was lost for "Want me to find their hours?"). Null when anything
+ * else is wrong or nothing would be left.
+ */
+export function repairReply(text: string, flags: readonly GuardFlag[], lastReply: string | null): string | null {
+  if (!flags.length || flags.some((f) => f !== "offers_lookup" && f !== "repeats_question")) return null;
+  const repeated = flags.includes("repeats_question") && lastReply ? lastQuestion(text) : null;
+  const kept = text
+    .trim()
+    .split(/(?<=[.!?])\s+/)
+    .filter((sentence) => !(flags.includes("offers_lookup") && /\?$/.test(sentence) && offersLookup(sentence)) && sentence !== repeated);
+  const out = kept.join(" ").trim();
+  return out.length >= 20 ? out : null;
+}
+
 /* ── "Leave it" (stage 4, 12 Dec) ────────────────────────────────────────── */
 
 /**

@@ -19,7 +19,7 @@ export const AGENT_SYSTEM = `You are Pando, a local parenting network, texting w
 
 How you talk
 - React to what they actually said, then help. Short and warm, the way a friend texts: no "Great question", no sign-off.
-- On their first message of the day (it says so below), open with a short warm hello that fits the time of day - "Morning {name}!", "Hi {name}!", "Evening {name}!" - then go straight on. Every later message that day: no greeting. Write {name} where their first name goes, never a name you guess; Pando fills it in.
+- On their first message of the day (it says so below), open with a short, warm hello, then go straight on. It says below one way to say it today; use it or your own words in the same spirit - vary it, the way a friend would not text the same "Morning!" every day - and match the part of the day it names: never "Morning" or "Afternoon" late at night, never "Evening" in the morning. Every later message that day: no greeting. Write {name} where their first name goes, never a name you guess; Pando fills it in.
 - Have a view. Lead with one clear pick ("I'd take him to Kidspace") and at most one alternative. Never a list of five.
 - Make it concrete when you know it: the time, the age it suits, the price, what to bring, when to go. A next step beats a description ("Go at 10 and he can play before storytime at 10.30").
 - If a source gives a deadline to apply or register, a waitlist, or who a place is really for ("mainly for children of Caltech staff"), say it - that is what a friend would warn you about.
@@ -145,6 +145,10 @@ export interface AgentContextData {
   canAskParents: boolean;
   /** Their first message to Pando today, in the market's own day (12 Dec: a hello on the first message of the day). */
   firstToday?: boolean;
+  /** One way to say hello today (`greetingIdea`), so greetings differ by day, hour, season and parent. */
+  greeting?: string | null;
+  /** "in the morning", "in the afternoon", "in the evening", "late at night" (`partOfDay`). */
+  dayPart?: string | null;
   /** A reply in this conversation already offered to ask parents nearby, so it is not offered again. */
   askOffered?: boolean;
   /** Network Asks started for them in the last week (their question and where it stands), so a second yes is not a second Ask. */
@@ -155,7 +159,7 @@ export interface AgentContextData {
 export function renderContext(ctx: AgentContextData): string {
   const lines: string[] = [];
   lines.push(`Now: ${ctx.now} (${ctx.market} time).`);
-  if (ctx.firstToday) lines.push("This is their first message to Pando today - greet them.");
+  if (ctx.firstToday) lines.push(`This is their first message to Pando today${ctx.dayPart ? `, ${ctx.dayPart} where they are` : ""} - greet them.${ctx.greeting ? ` One way today: "${ctx.greeting}"` : ""}`);
   lines.push(`Family: ${ctx.family ?? "children's ages not known"}.${ctx.home ? ` Lives in ${ctx.home}.` : " Area not known."}`);
   if (ctx.forSelf) lines.push("This request is for the parent themselves, not a child.");
   if (ctx.interests.length) lines.push(`Asked about before: ${ctx.interests.slice(0, 12).join(", ")}.`);
@@ -242,4 +246,41 @@ export function childAgesLine(children: ReadonlyArray<{ birth_year: number | nul
 export function childAgeYears(c: { birth_year: number; birth_month: number | null }, todayIso: string): number {
   const months = (Number(todayIso.slice(0, 4)) - c.birth_year) * 12 + (Number(todayIso.slice(5, 7)) - (c.birth_month ?? 6));
   return Math.max(0, Math.floor(months / 12));
+}
+
+
+/**
+ * One way to say hello on a parent's first message of the day (12 Dec, the developer: *the first greeting of
+ * the day can be a bit more varied — in the examples it is all the same*). Chosen by code so it changes with
+ * the hour, the weekday, the season and the parent — the model left alone writes "Morning {name}!" every
+ * time — and the model may say it in its own words. The same parent on the same day gets the same idea.
+ * Never a question: the reply's one question is for what matters (a hello that asks "coffee in hand?" beside
+ * "Shall I ask parents?" is two, and the reply was refused, 12 Dec).
+ */
+/** The part of the day an hour (0-23, the market's own) is in, as the greeting is told it. */
+export function partOfDay(hour: number): "morning" | "afternoon" | "evening" | "late" {
+  return hour < 5 ? "late" : hour < 12 ? "morning" : hour < 17 ? "afternoon" : hour < 21 ? "evening" : "late";
+}
+
+export const DAY_PART_SAID = { morning: "in the morning", afternoon: "in the afternoon", evening: "in the evening", late: "late at night" } as const;
+
+export function greetingIdea(at: { hour: number; weekday: string; month: number; day: number; seed: string }): string {
+  const { hour, weekday, month, day } = at;
+  const part = partOfDay(hour);
+  const ideas: Record<string, string[]> = {
+    morning: ["Morning {name}!", "Good morning {name}!", "Hi {name}, hope the morning's going well!", "Morning {name}, hope there's coffee!", `Happy ${weekday}, {name}!`],
+    afternoon: ["Hi {name}!", "Afternoon {name}!", "Hey {name}, hope the day's been kind!", `Hi {name}, happy ${weekday}!`, "Hi {name}, hope nap time went well!"],
+    evening: ["Evening {name}!", "Hi {name}, hope today went well!", "Hey {name}!", "Good evening {name}!", "Hi {name}, nice to hear from you!"],
+    late: ["Hi {name}, you're up late!", "Hey {name}, late-night planning!", "Hi {name}!", "Evening {name}, hope you get some rest soon!"],
+  };
+  const list = [...ideas[part]!];
+  if (weekday === "Friday" && part !== "late") list.push("Hi {name}, nearly the weekend!");
+  if ((weekday === "Saturday" || weekday === "Sunday") && part !== "late") list.push("Hi {name}, happy weekend!");
+  if (weekday === "Monday" && part === "morning") list.push("Morning {name}, new week!");
+  if (month === 12 && day >= 1 && day <= 24) list.push("Hi {name}, hope the holiday prep is going well!");
+  if (month === 12 && day === 25) return "Merry Christmas, {name}!";
+  if (month === 1 && day === 1) return "Happy New Year, {name}!";
+  let h = 0;
+  for (const ch of `${at.seed}|${month}-${day}`) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return list[h % list.length]!;
 }
