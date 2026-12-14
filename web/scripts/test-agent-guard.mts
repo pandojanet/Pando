@@ -339,6 +339,38 @@ ok("'please ask' with no open offer: confirmed as the one question, never claime
   ok("both doors read it, the second only when the flag is up", inb.includes("reading.sensitive ? await careInConversation(from) : null") && inb.includes("reading.sensitive ? await careInConversation(from) : await lastAgentCare(from)"));
 }
 
+console.log("\ngetting to know a new parent (14 Dec)");
+{
+  const ap = (await import(`../lib/agent-profile.ts?v=${v}`)) as typeof import("../lib/agent-profile.ts");
+  ok("their words must be in the message", ap.saidIn("he's 18 months", "Oh he's 18 months!") && !ap.saidIn("he's 2", "he's 18 months"));
+  ok("18 months is a 1 year 6 month old, in months", ap.childrenInWords("He's 18 months", [{ years: 1, months: 6 }]) && !ap.childrenInWords("He's 18 months", [{ years: 1 }]));
+  ok("two and a half is 2 years 6 months", ap.childrenInWords("She's two and a half", [{ years: 2, months: 6 }]));
+  ok("a 4 year old and a baby, 7 months", ap.childrenInWords("a 4 year old and a baby, 7 months", [{ years: 4 }, { years: 0, months: 7 }]));
+  ok("an age nobody wrote is not kept", !ap.childrenInWords("He's 18 months", [{ years: 3 }]) && !ap.childrenInWords("Pasadena", [{ years: 2 }]));
+  ok("born from an age, counted back from today", JSON.stringify(ap.bornFrom({ years: 1, months: 6 }, "2026-12-14")) === JSON.stringify({ year: 2025, month: 6 }) && JSON.stringify(ap.bornFrom({ years: 4 }, "2026-12-14")) === JSON.stringify({ year: 2022, month: 12 }));
+  const blank = { childrenLine: null, childAgesKnown: false, childrenDeclined: false, area: null, firstNameKnown: false, skipped: [] as string[], forSelf: false };
+  const nothing = ap.profileNow(blank);
+  ok("nothing known: ages, then area, then name", JSON.stringify(nothing.missing) === JSON.stringify(["ages", "area", "name"]));
+  ok("for themselves the ages are not asked", JSON.stringify(ap.profileNow({ ...blank, forSelf: true }).missing) === JSON.stringify(["area", "name"]));
+  ok("a question they would rather not answer is never asked again", JSON.stringify(ap.profileNow({ ...blank, skipped: ["child_ages", "first_name"] }).declined) === JSON.stringify(["ages", "name"]) && JSON.stringify(ap.profileNow({ ...blank, skipped: ["child_ages", "first_name"] }).missing) === JSON.stringify(["area"]));
+  ok("the first answer is free; the second needs the ages and the area", !ap.profileOwed(nothing, false) && ap.profileOwed(nothing, true));
+  ok("a declined area that is then given is known, not declined", ap.profileNow({ ...blank, area: "Pasadena", skipped: ["neighborhood"] }).declined.length === 0);
+  ok("a name asked once is not asked again", !ap.profileNow({ ...blank, nameAsked: true }).missing.includes("name") && ap.asksName("What should I call you?") && ap.asksName("What's your first name, by the way?") && !ap.asksName("Name the day and I'll look"));
+  ok("a missing name alone owes nothing", !ap.profileOwed(ap.profileNow({ ...blank, childAgesKnown: true, area: "Pasadena" }), true));
+  const ctxNew = voice.renderContext({ now: "x", market: "Pasadena, California", family: null, home: null, forSelf: false, interests: [], conversation: [], lastState: null, digest: null, canAskParents: false, profile: { known: [], missing: ["ages", "area", "name"], declined: [], owed: true, justJoined: true } });
+  ok("the context says what is still to learn, that it is owed, and that they just joined", ctxNew.includes("Still to learn: their children's ages, roughly where they live, their first name.") && ctxNew.includes("Their profile is owed") && ctxNew.includes("They have just joined Pando"));
+  ok("the prompt asks for save_profile with their exact words", voice.AGENT_SYSTEM.includes("call save_profile with their exact words"));
+  const fsz = await import("node:fs");
+  const ag = fsz.readFileSync(new URL("../lib/server/agent/agent.ts", import.meta.url), "utf8");
+  const inbz = fsz.readFileSync(new URL("../lib/server/inbound.ts", import.meta.url), "utf8");
+  const tl = fsz.readFileSync(new URL("../lib/server/agent/tools.ts", import.meta.url), "utf8");
+  ok("while the profile is owed the model has no lookups (in code)", ag.includes('(!owed || t.name === "save_profile" || t.name === "send_reply")') && ag.includes("const usable = ctx.profile?.owed ? null : prefetched;"));
+  ok("save_profile keeps only words in the message, and ages only as written", tl.includes("if (!saidIn(said, ctx.message))") && tl.includes("if (!childrenInWords(said, kids))"));
+  ok("with the agent on, the old profile questions do not go out beside it", inbz.includes("&& !(await agentEnabled(from))) {\n    const pending = await pendingClarification") || inbz.includes("&& !(await agentEnabled(from))) {\r\n    const pending = await pendingClarification"));
+  ok("a leave-it with only an offer open is the agent's, not the SETTINGS menu", inbz.includes("note: outcome === \"cancelled\" ? \"ask_cancelled\" : outcome === \"already_sent\" ? \"ask_already_sent\" : null"));
+  ok("and the gates (who for, ages first, where) stand down for it", /const gateable =\s+!agentOnboards &&/.test(inbz));
+}
+
 console.log(`\n  ${pass} checks passed${fail > 0 ? `, ${fail} FAILED` : ""}.\n`);
 if (fail > 0) {
   for (const f of failures) console.log(`  · ${f}`);

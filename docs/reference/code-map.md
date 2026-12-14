@@ -129,6 +129,8 @@ Admin pieces for Pando MCP — 20 Nov: `Toggle` (`components/admin/kit.tsx`, a r
                        `agent.ts` (`runAgentTurn` — the loop, reviewer, fallback;
                        `agentAnswer` — queue, state, send), `tools.ts` (`AGENT_TOOLS`,
                        `TurnRegistry` refs p1/w1/e1/g1, the four lookups). Pure halves:
+                       `web/lib/agent-profile.ts` (`saidIn`, `childrenInWords`, `bornFrom`, `profileNow`,
+                       `profileOwed`, `asksName` — getting to know a new parent, 14 Dec),
                        `web/lib/agent-voice.ts` (`AGENT_SYSTEM`, `JANET_EXAMPLES`,
                        `renderContext`, `readAgentState`) and `web/lib/agent-guard.ts`
                        (`checkReply`, `tidyReply`, `endsOnAskOffer`, `questionCount`).

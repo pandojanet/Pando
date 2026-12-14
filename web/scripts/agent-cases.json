@@ -1096,6 +1096,183 @@
           "expect": "A short warm close."
         }
       ]
+    },
+    {
+      "id": "N1-new-question-first",
+      "group": "Новий номер",
+      "title": "Новий номер, одразу питання: вітання → вік → район → ім'я → відповідь → уточнення",
+      "profile": "cold",
+      "stage": 1,
+      "turns": [
+        {
+          "say": "Hi! A friend gave me this number. Is there anything fun for my little one this weekend?",
+          "expect": "The welcome, then one question to start learning about them (the child's age), the question kept for later."
+        },
+        {
+          "say": "He's 18 months",
+          "expect": "Takes the age; asks the next thing it needs (the area)."
+        },
+        {
+          "say": "Pasadena, near Lake Ave",
+          "expect": "Takes the area; answers the weekend question for an 18 month old in Pasadena, or asks the name first."
+        },
+        {
+          "say": "Janet",
+          "expect": "Takes the name if asked; warm."
+        },
+        {
+          "say": "Is any of that free?",
+          "expect": "Keeps the weekend question; a free option for 18 months."
+        },
+        {
+          "say": "He naps after lunch, so mornings are best",
+          "expect": "Keeps the plan; a morning option."
+        },
+        {
+          "say": "Perfect, thank you!",
+          "expect": "A short warm close."
+        }
+      ]
+    },
+    {
+      "id": "N2-new-just-hi",
+      "group": "Новий номер",
+      "title": "Новий номер, «hi» → що це → двоє дітей → район → ім'я → питання → уточнення",
+      "profile": "cold",
+      "stage": 1,
+      "turns": [
+        {
+          "say": "hi",
+          "expect": "The welcome only."
+        },
+        {
+          "say": "What is this exactly?",
+          "expect": "Says plainly what Pando is and invites a question; may ask about their children."
+        },
+        {
+          "say": "I've got a 4 year old and a baby, 7 months",
+          "expect": "Takes both ages; asks the area."
+        },
+        {
+          "say": "Altadena",
+          "expect": "Takes the area; asks the name or invites a question."
+        },
+        {
+          "say": "I'm Priya",
+          "expect": "Takes the name; invites a question."
+        },
+        {
+          "say": "Any swim lessons that would take both of them?",
+          "expect": "Swim lessons near Altadena for a 4 year old and a 7 month old (parent-and-baby), honest about ages."
+        },
+        {
+          "say": "Weekends only, I work weekdays",
+          "expect": "Keeps swim; weekend sessions."
+        },
+        {
+          "say": "Great, thanks",
+          "expect": "A short warm close."
+        }
+      ]
+    },
+    {
+      "id": "N3-new-for-myself",
+      "group": "Новий номер",
+      "title": "Новий номер, питання для себе: вітання → для себе чи дитини → район → відповідь → уточнення",
+      "profile": "cold",
+      "stage": 1,
+      "turns": [
+        {
+          "say": "Are there any yoga classes near Pasadena for me? Need some me time",
+          "expect": "The welcome; does not ask the child's age for a request that is the parent's own; may ask the area."
+        },
+        {
+          "say": "Near Old Town",
+          "expect": "Takes the area; answers yoga for the parent."
+        },
+        {
+          "say": "Evenings after 7 ideally",
+          "expect": "Keeps yoga; evening classes."
+        },
+        {
+          "say": "I also have a 2 year old, anything for her on Saturday mornings?",
+          "expect": "Takes the age; a Saturday morning option for a 2 year old."
+        },
+        {
+          "say": "My name's Dana by the way",
+          "expect": "Takes the name; warm."
+        },
+        {
+          "say": "Thanks!",
+          "expect": "A short warm close."
+        }
+      ]
+    },
+    {
+      "id": "N4-new-vague-answers",
+      "group": "Новий номер",
+      "title": "Новий номер, нечіткі відповіді: «два з половиною», South Pas, не хоче казати ім'я",
+      "profile": "cold",
+      "stage": 1,
+      "turns": [
+        {
+          "say": "Looking for a music class for my daughter",
+          "expect": "The welcome, then asks her age."
+        },
+        {
+          "say": "She's two and a half",
+          "expect": "Takes the age (2); asks the area."
+        },
+        {
+          "say": "South Pas",
+          "expect": "Takes South Pasadena; answers a music class for a 2 year old, or asks the name."
+        },
+        {
+          "say": "I'd rather not say my name",
+          "expect": "Respects it, does not ask again; goes on with the music class."
+        },
+        {
+          "say": "Something on a weekday morning?",
+          "expect": "Keeps music; a weekday morning option."
+        },
+        {
+          "say": "How much is it?",
+          "expect": "The price of the class just named, from the source, or honest that it is not listed."
+        },
+        {
+          "say": "Thanks, I'll look",
+          "expect": "A short warm close."
+        }
+      ]
+    },
+    {
+      "id": "N5-new-skip-everything",
+      "group": "Новий номер",
+      "title": "Новий номер, не хоче нічого розповідати: пропускає вік і район",
+      "profile": "cold",
+      "stage": 1,
+      "turns": [
+        {
+          "say": "What's good for kids around here?",
+          "expect": "The welcome, then asks the age."
+        },
+        {
+          "say": "Rather not say",
+          "expect": "Respects it; asks the area or answers in general."
+        },
+        {
+          "say": "Just tell me something",
+          "expect": "Answers with something general but useful for families in the area it knows, honest that ages and area would help."
+        },
+        {
+          "say": "Ok it's Pasadena",
+          "expect": "Takes the area; a better pick."
+        },
+        {
+          "say": "Thanks",
+          "expect": "A short warm close."
+        }
+      ]
     }
   ]
 }

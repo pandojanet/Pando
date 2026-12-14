@@ -14,7 +14,10 @@ import { judgeFit } from "@/lib/server/answer-fit";
 import { placeForQuestion, searchLocationFor } from "@/lib/server/place-for-question";
 import { searchPublicInformation } from "@/lib/server/web-search";
 import { findListings } from "@/lib/server/geocode";
-import { upcomingEvents } from "@/lib/server/repo/agent";
+import { markSkipped, saveChildrenOnce, upcomingEvents } from "@/lib/server/repo/agent";
+import { declinesChildren } from "@/lib/onboarding";
+import { marketAreas, rememberHomeArea, saveClarification } from "@/lib/server/repo/onboarding";
+import { bornFrom, childrenInWords, saidIn, SKIP_KEY, type ProfileFact } from "@/lib/agent-profile";
 
 /**
  * The agent's tools (11 Dec, docs/plans/2026-12-11-pando-agent.md, B1–B4).
@@ -85,6 +88,10 @@ export interface ToolContext {
   today: string;
   /** The children with their birth month when known (F4), for an event's age range. */
   children?: Array<{ birth_year: number | null; birth_month: number | null }>;
+  /** The parent's message this turn: `save_profile` keeps only what it says (14 Dec). */
+  message?: string;
+  /** Set when `save_profile` kept something, so the turn reads the profile again. */
+  profileChanged?: boolean;
 }
 
 /** A parent's note, GSM-7 or not at all (the rule `inbound.ts`'s `sendableNote` keeps). */
@@ -161,6 +168,37 @@ export const AGENT_TOOLS: Anthropic.Beta.BetaTool[] = [
       type: "object",
       properties: { name: { type: "string", description: "the place's name, with its town when known" } },
       required: ["name"],
+    },
+  },
+  {
+    name: "save_profile",
+    description:
+      "Keep what the parent's new message tells you about them: their children's ages, roughly where they live, their first name - or that they have no children, or would rather not say. Call it before you reply whenever their message says one of these, even in passing. 'said' is copied from their message, word for word; nothing they did not write is kept.",
+    input_schema: {
+      type: "object",
+      properties: {
+        facts: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              kind: { type: "string", enum: ["children", "no_children", "area", "first_name", "declined"] },
+              said: { type: "string", description: "Their words, copied from the message: \"he's 18 months\", \"Altadena\", \"I'm Priya\", \"rather not say\"." },
+              children: {
+                type: "array",
+                description: "For children: one entry per child. A child said in months keeps the months (18 months = years 1, months 6).",
+                items: { type: "object", properties: { years: { type: "integer" }, months: { type: "integer" } }, required: ["years"], additionalProperties: false },
+              },
+              area: { type: "string", description: "For area: the area's name as Pando lists it, when they called it something else." },
+              what: { type: "string", enum: ["ages", "area", "name"], description: "For declined: which one they would rather not say." },
+            },
+            required: ["kind", "said"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["facts"],
+      additionalProperties: false,
     },
   },
   {
@@ -325,6 +363,67 @@ export async function placeDetails(name: string, ctx: ToolContext, reg: TurnRegi
 }
 
 /** Run one tool call; an error is a result the model reads, never a throw. */
+/**
+ * `save_profile` (14 Dec): what the parent's message says about them, kept — and only that. Each fact's
+ * words must be in the message (`saidIn`), an age must be in those words (`childrenInWords`), a name goes
+ * through `parseFirstName` (`saveClarification`), an area through the market's own list. Children and the
+ * area only into an empty profile, as the old questions keep them. What was kept and what was not goes back
+ * to the model, which is told why, so it neither asks again nor says it kept what it did not.
+ */
+async function saveProfile(args: Record<string, unknown>, ctx: ToolContext, reg: TurnRegistry) {
+  reg.calls.push("save_profile");
+  if (!ctx.personId || !ctx.message) return { error: "nothing can be kept for this message" };
+  return applyProfileFacts((Array.isArray(args.facts) ? args.facts : []) as ProfileFact[], ctx);
+}
+
+/** Keep the facts the parent's message states (see `saveProfile`); the turn's extraction step uses it too. */
+export async function applyProfileFacts(input: ProfileFact[], ctx: ToolContext): Promise<{ kept: string[]; not_kept: string[] }> {
+  if (!ctx.personId || !ctx.message) return { kept: [], not_kept: [] };
+  const facts = input.slice(0, 6);
+  const kept: string[] = [];
+  const notKept: string[] = [];
+  const areas = facts.some((f) => f?.kind === "area") ? await marketAreas(ctx.marketId) : [];
+  for (const f of facts) {
+    const said = typeof f?.said === "string" ? f.said.slice(0, 200) : "";
+    if (!saidIn(said, ctx.message)) {
+      notKept.push(`${f?.kind ?? "fact"}: "${said}" is not in their message`);
+      continue;
+    }
+    if (f.kind === "children") {
+      const kids = (Array.isArray(f.children) ? f.children : []).map((c) => ({ years: Number(c?.years), months: c?.months === undefined ? undefined : Number(c.months) }));
+      if (!childrenInWords(said, kids)) {
+        notKept.push(`children: the ages are not what "${said}" says`);
+        continue;
+      }
+      const born = kids.map((c) => {
+        const b = bornFrom(c, ctx.today);
+        return { year: b.year, month: c.months !== undefined || c.years < 3 ? b.month : null };
+      });
+      if (await saveChildrenOnce(ctx.personId, born)) kept.push(`children: ${kids.map((c) => (c.months ? `${c.years}y ${c.months}m` : `${c.years}`)).join(", ")}`);
+      else notKept.push("children: already on their profile");
+    } else if (f.kind === "no_children") {
+      if (declinesChildren(said) && (await saveClarification({ personId: ctx.personId, question: "child_age", text: said }))) kept.push("no children");
+      else notKept.push(`no_children: "${said}" does not say they have none`);
+    } else if (f.kind === "area") {
+      const named = typeof f.area === "string" ? areas.find((a) => a.label.toLowerCase() === f.area!.trim().toLowerCase()) : undefined;
+      const area = (await rememberHomeArea({ personId: ctx.personId, phrase: said, areas })) ?? (named ? await rememberHomeArea({ personId: ctx.personId, phrase: named.label, areas }) : null);
+      if (area) kept.push(`area: ${areas.find((a) => a.id === area)?.label ?? area}`);
+      else notKept.push(`area: "${said}" is not one of Pando's areas, or one is already kept (areas: ${areas.map((a) => a.label).join(", ")})`);
+    } else if (f.kind === "first_name") {
+      if (await saveClarification({ personId: ctx.personId, question: "first_name", text: said })) kept.push("first name");
+      else notKept.push(`first_name: "${said}" does not read as a first name`);
+    } else if (f.kind === "declined" && (f.what === "ages" || f.what === "area" || f.what === "name")) {
+      if (await markSkipped(ctx.personId, SKIP_KEY[f.what])) kept.push(`would rather not say: ${f.what}`);
+    } else {
+      notKept.push(`${f?.kind ?? "fact"}: not something Pando keeps`);
+    }
+  }
+  if (kept.length) ctx.profileChanged = true;
+  /* Counts and kinds only in the log (invariant 7): never the words. */
+  console.info("[agent] profile", { kept: kept.length, not_kept: notKept.length });
+  return { kept, not_kept: notKept };
+}
+
 export async function runTool(name: string, input: unknown, ctx: ToolContext, reg: TurnRegistry): Promise<{ content: string; isError: boolean }> {
   const args = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
   try {
@@ -337,7 +436,9 @@ export async function runTool(name: string, input: unknown, ctx: ToolContext, re
             ? await whatsOn(args, ctx, reg)
             : name === "place_details"
               ? await placeDetails(str(args.name, 160), ctx, reg)
-              : { error: `no tool called ${name}` };
+              : name === "save_profile"
+                ? await saveProfile(args, ctx, reg)
+                : { error: `no tool called ${name}` };
     const isError = !!(result && typeof result === "object" && "error" in result);
     return { content: JSON.stringify(result).slice(0, 12_000), isError };
   } catch (err) {

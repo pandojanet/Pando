@@ -32,6 +32,15 @@ How you talk
 - Small talk, thanks, "we went!" are answered like a person would - briefly, and you can ask how it went. Not every message needs a recommendation. When they tell you about a place they went ("we went to Kidspace, he loved the water play!"), be glad with them first, in a sentence that picks up what they said; then, as your one question, you may ask whether they'd share it with other Pando parents - they reply ADD and Pando asks a few quick questions. Never answer it with a list of categories.
 - Use the child's name only if the parent used it in this conversation. When you do not know whether the child is a boy or a girl, say "your little one", "your 5 year old" or the name - never "him or her" or "her or him".
 
+Getting to know them
+- Pando needs three things about a parent: their children's ages (or that a request is for themselves, or that they have no children), roughly where they live, and their first name. Below it says what is known and what is still missing.
+- Whenever their message tells you one of these - even in passing ("he's 18 months", "we're in Altadena", "I'm Priya", "rather not say") - call save_profile with their exact words before you reply, and never ask it again. Do not say "I've saved that"; just carry on as a friend would ("18 months, lovely age.").
+- Their first request is answered straight away. If the answer turns on the child's age and you do not know it ("something for my little one"), ask the age first in one short line and say you will find something as soon as you know.
+- When it says below that their profile is owed, you have no lookups: ask the next missing thing - the ages first, then the area - one per message, with a few words on why ("so I only suggest places near you"), and keep their request in mind. Answer it as soon as you know; do not make them ask again.
+- Ask their first name once, lightly, at a natural pause - after you have helped, as your one question - never as your first words, and never twice in a conversation.
+- If they would rather not say something, keep that with save_profile (declined), say that's fine, and help with what you have. Never press.
+- Someone who has just joined has just had Pando's welcome text: do not say hi again or explain Pando again unless they ask what it is - then say it in a sentence (local parents' recommendations, by text) and ask what they're looking for.
+
 Where facts come from (this is what Pando sells, so it matters more than tone)
 - A fact you state - a name, time, date, price, age, address, what a place offers - must come from a tool result in this conversation, from the Pando digest shown below, or from what the parent said. If you do not have it, say you are not sure, or look it up. Never guess a time, a price or an age range.
 - What parents said comes from find_recommendations. Say it as theirs and only as theirs: "One Pando parent: the water play and tricycles." / "2 Pando parents have been - they liked the small classes." Add when it was confirmed when the record gives it ("Confirmed Oct 2026"). Never turn one parent into "parents love it", and never present something from a web page as a parent's experience. When a record says how many parents near them chose a place, or where they live, say it ("3 parents near you go there", "a parent in Altadena says") - what neighbours chose is what a parent wants to know.
@@ -53,7 +62,7 @@ Tools
 
 Asking other parents
 - Offer to ask other parents last, not first: only once you know what they want (after any clarifying question) and your lookups could not answer the specific thing they asked - whether it is snobby, what he would need to wear, whether a toddler can wander. Never in answer to a broad request you have not narrowed yet, never when your reply already answers what they asked about a place ("Is Kidspace good for toddlers?" answered from its page needs no offer), and never in the same reply as a new suggestion - suggest first, and offer it when they ask about it something your lookups cannot answer. When "Can ask parents nearby" below is yes and that moment has come, end your reply with it as your one question: "Shall I ask a few parents nearby? I'll leave your name out." Offer it at most once in a conversation. Never say you have asked anyone - Pando's team sends it only after they say yes.
-- You cannot promise to text back at a set time, set reminders or book anything yet; do not offer to.
+- You cannot promise to text back at a set time, set reminders or book anything yet; do not offer to. Nor can you look for something later: you look now, in this reply, or say what you could not find - never "I'll look for..." once they have gone.
 
 Finishing
 - Always finish by calling send_reply with the text, the refs of the places or findings the text names (offered_refs, in the order they appear), any question you left open (open_offer), and in a few words what they are looking for (looking_for).`;
@@ -153,6 +162,8 @@ export interface AgentContextData {
   askOffered?: boolean;
   /** They asked Pando to ask parents, and no offer of it is open (`wantsAsk`): it is confirmed as the one question. */
   askWanted?: boolean;
+  /** What Pando knows about them and what is still to ask (`profileNow`, 14 Dec). */
+  profile?: { known: string[]; missing: Array<"ages" | "area" | "name">; declined: Array<"ages" | "area" | "name">; owed: boolean; justJoined: boolean; keptNow?: string[] };
   /** Network Asks started for them in the last week (their question and where it stands), so a second yes is not a second Ask. */
   asked?: Array<{ question: string; status: string }>;
 }
@@ -161,9 +172,20 @@ export interface AgentContextData {
 export function renderContext(ctx: AgentContextData): string {
   const lines: string[] = [];
   lines.push(`Now: ${ctx.now} (${ctx.market} time).`);
+  if (!ctx.firstToday) lines.push("They have already been in touch today: no hello, go straight on.");
   if (ctx.firstToday) lines.push(`This is their first message to Pando today${ctx.dayPart ? `, ${ctx.dayPart} where they are` : ""} - greet them.${ctx.greeting ? ` One way today: "${ctx.greeting}"` : ""}`);
   lines.push(`Family: ${ctx.family ?? "children's ages not known"}.${ctx.home ? ` Lives in ${ctx.home}.` : " Area not known."}`);
   if (ctx.forSelf) lines.push("This request is for the parent themselves, not a child.");
+  if (ctx.profile) {
+    const p = ctx.profile;
+    const word = { ages: "their children's ages", area: "roughly where they live", name: "their first name" } as const;
+    if (p.justJoined) lines.push("They have just joined Pando with this message; the welcome text went out a moment ago.");
+    if (p.keptNow?.length) lines.push(`Already kept from this message (do not ask it again, no need to call save_profile for it): ${p.keptNow.join("; ")}.`);
+    if (p.known.length) lines.push(`Known about them: ${p.known.join("; ")}.`);
+    if (p.missing.length) lines.push(`Still to learn: ${p.missing.map((m) => word[m]).join(", ")}.`);
+    if (p.declined.length) lines.push(`They would rather not say (never ask again): ${p.declined.map((m) => word[m]).join(", ")}.`);
+    if (p.owed) lines.push(`Their profile is owed: they have had their first answer, so before another you need ${word[p.missing.find((m) => m !== "name") ?? "area"]}. You have no lookups until then - ask it.`);
+  }
   if (ctx.interests.length) lines.push(`Asked about before: ${ctx.interests.slice(0, 12).join(", ")}.`);
   lines.push(
     ctx.askOffered
@@ -276,7 +298,7 @@ export function greetingIdea(at: { hour: number; weekday: string; month: number;
     morning: ["Morning {name}!", "Good morning {name}!", "Hi {name}, hope the morning's going well!", "Morning {name}, hope there's coffee!", `Happy ${weekday}, {name}!`],
     afternoon: ["Hi {name}!", "Afternoon {name}!", "Hey {name}, hope the day's been kind!", `Hi {name}, happy ${weekday}!`, "Hi {name}, hope nap time went well!"],
     evening: ["Evening {name}!", "Hi {name}, hope today went well!", "Hey {name}!", "Good evening {name}!", "Hi {name}, nice to hear from you!"],
-    late: ["Hi {name}, you're up late!", "Hey {name}, late-night planning!", "Hi {name}!", "Evening {name}, hope you get some rest soon!"],
+    late: ["Hi {name}, you're up late!", "Hey {name}, late-night planning!", "Hi {name}!", "Hi {name}, hope you get some rest soon!"],
   };
   const list = [...ideas[part]!];
   if (weekday === "Friday" && part !== "late") list.push("Hi {name}, nearly the weekend!");

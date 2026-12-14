@@ -233,12 +233,18 @@ export async function historyIsSensitive(phone: string): Promise<boolean> {
 }
 
 /** Whether this number already wrote to Pando today, in the market's own day (12 Dec: the greeting). */
-export async function textedToday(phone: string, timeZone: string): Promise<boolean> {
+export async function textedToday(phone: string, timeZone: string, personId?: string): Promise<boolean> {
   const r = await withDb(async (db) => {
+    /* Or Pando already said hello today: the welcome to a new number, or a question it asked them (14 Dec). */
     const out = await rows(db, sql`
       select 1 from answers a
        where a.phone = ${phone}
          and (a.created_at at time zone ${timeZone})::date = (now() at time zone ${timeZone})::date
+      union all
+      select 1 from message_log l
+       where ${personId ?? null}::uuid is not null and l.person_id = ${personId ?? null}::uuid and l.direction = 'out'
+         and (l.template = 'welcome' or l.template like 'clarify\_%' or l.template like 'ask\_%')
+         and (l.sent_at at time zone ${timeZone})::date = (now() at time zone ${timeZone})::date
        limit 1
     `);
     return out.length > 0;
@@ -311,4 +317,56 @@ export async function upcomingEvents(input: { marketId: string; from: string; to
       .slice(0, input.limit ?? 8);
   });
   return r.persisted ? (r.data ?? []) : [];
+}
+
+/* ── Getting to know them (14 Dec) ──────────────────────────────────────────── */
+
+/** The questions they would rather not answer (`raw_answers.skipped`: "child_ages", "neighborhood", "first_name"). */
+export async function profileSkips(personId: string): Promise<string[]> {
+  const r = await withDb(async (db) => {
+    const out = await rows(db, sql`select coalesce(raw_answers -> 'skipped', '[]'::jsonb) as skipped from people where id = ${personId}::uuid`);
+    const v = out[0]?.skipped;
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  });
+  return r.persisted ? (r.data ?? []) : [];
+}
+
+/** They would rather not say: kept the way the web profile keeps a skipped screen, so it is never asked again. */
+export async function markSkipped(personId: string, key: "child_ages" | "neighborhood" | "first_name"): Promise<boolean> {
+  const r = await withDb(async (db) => {
+    await db.execute(sql`
+      update people
+         set raw_answers = jsonb_set(coalesce(raw_answers, '{}'::jsonb), '{skipped}',
+                                     coalesce(raw_answers -> 'skipped', '[]'::jsonb) || jsonb_build_array(${key}::text))
+       where id = ${personId}::uuid
+         and not coalesce(raw_answers -> 'skipped' @> jsonb_build_array(${key}::text), false)
+    `);
+    return true;
+  });
+  return r.persisted === true;
+}
+
+/**
+ * Their children, with the month when it was said (14 Dec: "18 months" was kept as a one-year-old) —
+ * only into an empty profile, as `rememberChildAges`: a family on record, or one that said "none", is left
+ * as it is, in the same transaction. True when something was stored.
+ */
+export async function saveChildrenOnce(personId: string, born: ReadonlyArray<{ year: number; month: number | null }>): Promise<boolean> {
+  if (born.length === 0) return false;
+  const r = await withDb(async (db) =>
+    db.transaction(async (tx) => {
+      const state = await rows(tx as unknown as Db, sql`
+        select exists (select 1 from children where person_id = ${personId}::uuid) as has_children,
+               coalesce(raw_answers -> 'skipped' @> '["child_ages"]'::jsonb, false) as declined
+          from people where id = ${personId}::uuid
+           for update
+      `);
+      if (!state[0] || state[0].has_children === true || state[0].declined === true) return false;
+      for (const b of born.slice(0, 8)) {
+        await tx.execute(sql`insert into children (person_id, birth_year, birth_month) values (${personId}::uuid, ${b.year}, ${b.month})`);
+      }
+      return true;
+    }),
+  );
+  return r.persisted === true && r.data === true;
 }

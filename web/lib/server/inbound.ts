@@ -1639,7 +1639,9 @@ async function clarifyStep({ from, body, person, attached, answeredSomething }: 
    */
   let clarified = false;
   let early: Awaited<ReturnType<typeof classifyIntent>> | null = null;
-  if (person && !attached.attached && !answeredSomething) {
+  /* With the agent on, it asks the profile questions in its own words and keeps the answers itself
+     (`save_profile`, 14 Dec): the old questions' reader would take its replies as answers to questions it never sent. */
+  if (person && !attached.attached && !answeredSomething && !(await agentEnabled(from))) {
     const pending = await pendingClarification(person.person_id);
     /**
      * ⚠⚠ **A clarifying question is open only while the fact it asks for is
@@ -2256,9 +2258,11 @@ async function routeStep({ from, body, person, attached, answeredSomething, clar
   if (person && !person.created && !fromMedia && takesItBack(body) && (await agentEnabled(from))) {
     const outcome = await cancelOpenAsk(person.person_id);
     console.info("[sms:inbound] leave it", { outcome });
+    /* Nothing to cancel — only an offer to ask was open (14 Dec, L7: "Actually leave it, I'll just ask at drop-off"
+       met the SETTINGS menu): the agent answers it as what it is, and its reply is the newest, so the old offer
+       is no longer one a later "yes" could accept (`pendingBlastOffer`). */
     if (
-      outcome !== "none" &&
-      (await agentAnswer({ from, body, person, intent: "chitchat", standalone: null, forSelf: false, note: outcome === "cancelled" ? "ask_cancelled" : "ask_already_sent" }))
+      await agentAnswer({ from, body, person, intent: "chitchat", standalone: null, forSelf: false, note: outcome === "cancelled" ? "ask_cancelled" : outcome === "already_sent" ? "ask_already_sent" : null })
     ) {
       if (pending) await closeQuestion(pending.id, "resolved");
       return;
@@ -2579,7 +2583,10 @@ async function routeStep({ from, body, person, attached, answeredSomething, clar
    * Never mid-exchange, never for anything held or sensitive, and each question
    * at most once a week: a parent who did not say the first time is answered.
    */
+  /* With the agent on, the access model is the agent's to keep, in code (`profileOwed`, 14 Dec): no old question goes out beside it. */
+  const agentOnboards = person !== null && (await agentEnabled(from));
   const gateable =
+    !agentOnboards &&
     person !== null &&
     profileNow !== null &&
     !pending &&
