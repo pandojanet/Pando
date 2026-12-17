@@ -112,9 +112,11 @@ const FAQ: Array<{ q: string; a: ReactNode }> = [
           </a>{" "}
           and follow the prompts.
         </p>
+        {/* 17 Dec, the carriers' review: What's On is its own opt-in (DIGEST), so it is offered here, not promised. */}
         <p className="mt-2">
-          Either way, you’ll be able to ask Pando for trusted local recommendations,
-          share your own experiences, and receive our weekly What’s On guide.
+          Either way, you’ll be able to ask Pando for trusted local recommendations
+          and share your own experiences — and text DIGEST any time to get our weekly
+          What’s On guide.
         </p>
         <p className="mt-2 text-[0.9rem] text-muted">{TEXT_OPT_IN_DISCLOSURE}</p>
         <p className="mt-1 flex flex-wrap gap-x-4 text-[0.9rem]">
