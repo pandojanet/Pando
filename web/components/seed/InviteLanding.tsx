@@ -151,8 +151,9 @@ export function InviteLanding({ invite, inviteCode, source }: Props) {
    * they arrived on. `people.last_name` stays in the schema and is simply never
    * filled from this screen, so nothing already stored is lost.
    */
-  const canBegin =
-    firstName.trim().length > 0 && isPhoneComplete(phone) && smsConsent;
+  /* The SMS box is optional (17 Dec, the carriers' review: "opt-in must be optional"): a parent who leaves it
+     is still verified and joins, and is sent nothing recurring — no welcome, no requests (`sendSms`). */
+  const canBegin = firstName.trim().length > 0 && isPhoneComplete(phone);
 
   useEffect(() => {
     /**

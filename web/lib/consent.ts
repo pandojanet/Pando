@@ -100,8 +100,10 @@ export const AFFILIATION_CONSENT_CAVEAT =
    24 Nov, replaced whole by the client's text for the Twilio form ("These both
    need to match what Twilio form says. Twilio will test it"). Never edit a
    version in place: a stored row must keep resolving to the words that were
-   actually on screen. */
-export const SMS_CONSENT_TEXT_VERSION = "seed-sms-2026-11-24";
+   actually on screen. And on 17 Dec, after the carriers' review: the box is optional, the verification
+   code is sent without it, and the weekly guide is no longer in it (What's On is its own opt-in, DIGEST by
+   text) — so the text names only what the box covers. */
+export const SMS_CONSENT_TEXT_VERSION = "seed-sms-2026-12-17";
 
 /**
  * 5.9 — consent given by texting first, where no wording was shown at all.
@@ -155,7 +157,7 @@ export const INBOUND_CONSENT_VERSION = "inbound-text-2026-08";
  * versions are never edited in place.
  */
 export const SMS_CONSENT_TEXT =
-  "I agree to receive recurring automated SMS/RCS messages from Pando Systems, Inc., including answers to my questions, local recommendations, occasional requests to share my experiences, account and verification messages, a weekly What’s On guide to local family activities and events, and reminders I request. Message frequency varies, including one weekly digest. Message & data rates may apply. Reply STOP to unsubscribe or HELP for assistance.";
+  "I agree to receive recurring automated SMS/RCS messages from Pando Systems, Inc.: answers to my questions, local recommendations, follow-up questions, requests to share my experiences, and reminders I request. Message frequency varies. Message & data rates may apply. Reply HELP for help or STOP to cancel.";
 
 /**
  * The same registered wording, split for display only — and **derived** from it, so
@@ -292,7 +294,7 @@ export const PANDO_TEXT_NUMBER = "+16267263424";
  * defence for a text opt-in is the inbound message.
  */
 export const TEXT_OPT_IN_DISCLOSURE =
-  "By texting, you consent to recurring SMS/RCS messages from Pando Systems, Inc. Message frequency varies, including one weekly digest. Msg & data rates may apply. Reply STOP to unsubscribe or HELP for assistance.";
+  "By texting Pando at (626) 726-3424, you agree to receive recurring automated SMS/RCS messages from Pando Systems, Inc.: answers to your questions, local recommendations, follow-up questions and requests to share your experiences. Message frequency varies. Msg & data rates may apply. Reply HELP for help or STOP to cancel.";
 
 /**
  * 2C — the caregiver's own permissions (G2, G8–G10).

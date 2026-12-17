@@ -482,3 +482,25 @@ function toDeliveryCounts(row: Record<string, unknown>): DeliveryCounts {
     by_error: (row.by_error ?? []) as DeliveryCounts["by_error"],
   };
 }
+/**
+ * Whether this person agreed to recurring messages (17 Dec): their latest `sms` consent says opted in (the
+ * web box, or the row a first text writes), or they have texted Pando (a question, or any text but STOP) —
+ * texting first is an opt-in (/terms). Since the /join box became optional a parent can be on file who said neither, and the
+ * send layer gives them nothing proactive. **Unreadable is no.**
+ */
+export const MESSAGING_CONSENTED = (person: ReturnType<typeof sql>) => sql`(
+  coalesce((select k.status = 'opted_in' from consents k
+             where k.person_id = ${person} and k.scope = 'sms'
+             order by k.captured_at desc limit 1), false)
+  or exists (select 1 from answers a join people q on q.id = ${person} where a.phone = q.phone)
+  or exists (select 1 from message_log l where l.person_id = ${person} and l.direction = 'in'
+               and l.template is distinct from 'opt_out')
+)`;
+
+export async function hasMessagingConsent(personId: string): Promise<boolean> {
+  const result = await withDb(async (db: Db) => {
+    const rows = (await db.execute(sql`select ${MESSAGING_CONSENTED(sql`${personId}::uuid`)} as ok`)) as unknown as Array<{ ok: boolean }>;
+    return rows[0]?.ok === true;
+  });
+  return result.persisted ? result.data === true : false;
+}

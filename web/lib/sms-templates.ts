@@ -508,8 +508,10 @@ export function helpSms(): string {
  */
 export function welcomeSms(): string {
   return (
-    "Welcome to Pando! Ask about local classes, camps, childcare, schools and services. You'll also receive a weekly What's On guide and occasional community requests.\n" +
-    "Message frequency varies, including one weekly guide. Msg & data rates may apply. Reply STOP to unsubscribe or HELP for assistance.\n" +
+    /* 17 Dec, the carriers' review: What's On is its own opt-in (DIGEST), so the welcome offers it instead of
+       promising it. Straight apostrophes: one curly one makes the whole text UCS-2. */
+    "Welcome to Pando! Ask about local classes, camps, childcare, schools and services, and we'll reply with what local parents recommend. Want What's On, our weekly guide to family events? Text DIGEST.\n" +
+    "Msg frequency varies. Msg & data rates may apply. Reply HELP for help, STOP to cancel.\n" +
     "Contact: hello@pando.is."
   );
 }

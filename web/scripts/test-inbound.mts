@@ -163,13 +163,15 @@ console.log("\n=== the START confirmation ===");
 const back = tpl.optInConfirmationSms();
 /* 2 Dec: every way in says the same welcome (the client) — START included. */
 ok("START is answered with the welcome", back === tpl.welcomeSms());
-ok("and still says how to leave again", /Reply STOP to unsubscribe or HELP for assistance/.test(back));
+ok("and still says how to leave again", /Reply HELP for help, STOP to cancel/.test(back));
 {
   const seg = (await import(`../lib/sms-segments.ts?v=${Date.now()}`)) as typeof import("../lib/sms-segments.ts");
   const w = seg.planSegments(tpl.welcomeSms());
   ok("the welcome is GSM-7, three segments (a curly apostrophe would make it five)", w.encoding === "gsm7" && w.segments === 3, JSON.stringify(w));
+  /* 17 Dec, the carriers' review: What's On is offered (Text DIGEST), never promised. */
+  ok("the welcome offers What's On rather than promising it", /Text DIGEST/.test(tpl.welcomeSms()) && !/You'll also receive/.test(tpl.welcomeSms()));
   ok("HELP is the client's words, one GSM-7 segment", tpl.helpSms().startsWith("Pando: Need help? Contact hello@pando.is or visit pando.is.") && seg.planSegments(tpl.helpSms()).segments === 1);
-  ok("the welcome is the client's words", tpl.welcomeSms().startsWith("Welcome to Pando! Ask about local classes, camps, childcare, schools and services.") && tpl.welcomeSms().endsWith("Contact: hello@pando.is."));
+  ok("the welcome is the resubmission's words", tpl.welcomeSms().startsWith("Welcome to Pando! Ask about local classes, camps, childcare, schools and services, and we'll reply with what local parents recommend.") && tpl.welcomeSms().endsWith("Contact: hello@pando.is."));
   const fs2 = await import("node:fs");
   const inb = fs2.readFileSync("lib/server/inbound.ts", "utf8");
   const prof = fs2.readFileSync("app/api/seed/profile/route.ts", "utf8");

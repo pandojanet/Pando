@@ -9,7 +9,7 @@ import {
 import { SMS_BUDGET } from "@/lib/answer";
 import { composeBlastAnswer } from "@/lib/blast-answer";
 import { ALLOWANCE_WINDOW_DAYS, OPEN_WEEKLY_WINDOW_DAYS, RESPONSE_WINDOW_DAYS, decideOutreach, type OutreachHistory } from "@/lib/outreach-policy";
-import { marketZoneOf } from "@/lib/server/repo/outreach";
+import { marketZoneOf, MESSAGING_CONSENTED } from "@/lib/server/repo/outreach";
 import { SMS_TEMPLATE_VERSION, askReason, blastRequestCard, blastRequestSms } from "@/lib/sms-templates";
 import { withDb, type Db } from "@/lib/server/db";
 import { sendSms } from "@/lib/server/sms";
@@ -259,6 +259,8 @@ export async function selectPool(input: {
            where o.phone = p.phone
              and o.opted_out_at is not null
              and (o.opted_in_at is null or o.opted_in_at < o.opted_out_at))
+        -- And only somebody who agreed to recurring messages (17 Dec: the /join box is optional now).
+        and ${MESSAGING_CONSENTED(sql`p.id`)}
       group by p.id, p.monthly_contact_allowance, p.allowance_mode, z.tz
     `)) as unknown as Array<Record<string, unknown>>;
     return rows;

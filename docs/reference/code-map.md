@@ -74,6 +74,9 @@ Admin pieces for Pando MCP — 20 Nov: `Toggle` (`components/admin/kit.tsx`, a r
                        25%/30-day governor, the ping limits, and the SETTINGS
                        exchange. No runtime imports, so `test:outreach` loads it
                        in plain node — and most of its checks assert a refusal.
+`web/lib/server/repo/outreach.ts` `hasMessagingConsent` / `MESSAGING_CONSENTED` — whether a person agreed to
+                       recurring messages (latest `sms` consent, or a question texted in); `sendSms` and
+                       the Ask's pool read it (17 Dec).
 `web/lib/server/repo/outreach.ts` `marketZoneOf` — a person's market time zone as a
                        SQL fragment, from the registry. Any "today" or "this month"
                        about a parent in SQL goes through it, never `now()::date`.

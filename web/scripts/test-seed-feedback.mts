@@ -2617,35 +2617,48 @@ console.log("\n=== 10 Sep: the wording round, and the one consent ===");
   for (const [what, pattern] of [
     ["recurring automated messaging", /recurring automated/i],
     ["RCS by name", /RCS/],
-    ["the verification messages it also covers", /verification messages/i],
-    ["the weekly guide and requested reminders", /a weekly What’s On guide[^.]*reminders I request/],
-    ["the frequency disclosure", /Message frequency varies, including one weekly digest/],
+    /* 17 Dec, the carriers' review: the code is sent apart from the box, and What's On is its own opt-in
+       (DIGEST), so neither is in it any more. */
+    ["the kinds of message it covers", /answers to my questions, local recommendations, follow-up questions, requests to share my experiences, and reminders I request/],
+    ["the brand", /Pando Systems, Inc\./],
+    ["the frequency disclosure", /Message frequency varies\./],
     ["the rates disclosure", /rates may apply/i],
-    ["STOP and HELP", /STOP to unsubscribe or HELP for assistance/],
+    ["HELP and STOP", /Reply HELP for help or STOP to cancel/],
   ] as Array<[string, RegExp]>) {
     ok(`the single consent names ${what}`, pattern.test(c.SMS_CONSENT_TEXT), c.SMS_CONSENT_TEXT.slice(0, 80));
   }
   ok(
     "and it is a new version, because the text changed",
-    c.SMS_CONSENT_TEXT_VERSION === "seed-sms-2026-11-24",
+    c.SMS_CONSENT_TEXT_VERSION === "seed-sms-2026-12-17",
     c.SMS_CONSENT_TEXT_VERSION,
   );
-  /* 24 Nov: the web consent is the client's Twilio-form text, verbatim — Twilio
-     compares the page with the form, so one changed word fails the review. */
+  /* The web consent is the Twilio form's text, verbatim — Twilio compares the page with the form, so one
+     changed word fails the review (24 Nov; the resubmission's text since 17 Dec). */
   ok(
     "the web consent is the Twilio form's text, verbatim",
     c.SMS_CONSENT_TEXT ===
-      "I agree to receive recurring automated SMS/RCS messages from Pando Systems, Inc., including answers to my questions, local recommendations, occasional requests to share my experiences, account and verification messages, a weekly What’s On guide to local family activities and events, and reminders I request. Message frequency varies, including one weekly digest. Message & data rates may apply. Reply STOP to unsubscribe or HELP for assistance.",
+      "I agree to receive recurring automated SMS/RCS messages from Pando Systems, Inc.: answers to my questions, local recommendations, follow-up questions, requests to share my experiences, and reminders I request. Message frequency varies. Message & data rates may apply. Reply HELP for help or STOP to cancel.",
+  );
+  /* 17 Dec: "opt-in must be optional" — joining never waits on the SMS box, and the code is not refused without it. */
+  ok("/join starts without the SMS box ticked", /const canBegin = firstName\.trim\(\)\.length > 0 && isPhoneComplete\(phone\);/.test(join));
+  ok(
+    "and the code is sent without it",
+    !/sms_consent !== true/.test(src("../app/api/seed/verify/start/route.ts")),
+  );
+  ok(
+    "nobody who did not opt in is sent anything proactive (the send layer and the Ask's pool)",
+    /if \(!\(await hasMessagingConsent\(input\.personId\)\)\) \{\s+return \{ sent: false, reason: "no_consent" \};/.test(src("../lib/server/sms.ts")) &&
+      /and \$\{MESSAGING_CONSENTED\(sql`p\.id`\)\}/.test(src("../lib/server/repo/blast.ts")),
   );
   /* 2 Nov: the RCS application describes a text opt-in. Since 24 Nov it is the
      home page FAQ's "How do I join Pando?", in the client's words, and /join
      no longer shows it (the developer). */
   ok("the text opt-in number is Pando's, in E.164", c.PANDO_TEXT_NUMBER === "+16267263424", c.PANDO_TEXT_NUMBER);
   ok(
-    "the text opt-in carries the client's disclosure, verbatim",
+    "the text opt-in carries the resubmission's disclosure, verbatim (17 Dec: it names the messages)",
     !("TEXT_OPT_IN_KEYWORD" in c) &&
       c.TEXT_OPT_IN_DISCLOSURE ===
-        "By texting, you consent to recurring SMS/RCS messages from Pando Systems, Inc. Message frequency varies, including one weekly digest. Msg & data rates may apply. Reply STOP to unsubscribe or HELP for assistance.",
+        "By texting Pando at (626) 726-3424, you agree to receive recurring automated SMS/RCS messages from Pando Systems, Inc.: answers to your questions, local recommendations, follow-up questions and requests to share your experiences. Message frequency varies. Msg & data rates may apply. Reply HELP for help or STOP to cancel.",
     c.TEXT_OPT_IN_DISCLOSURE,
   );
   const home = src("../app/(site)/page.tsx");

@@ -54,13 +54,9 @@ export async function POST(request: Request) {
     );
   }
 
-  // The checkbox is the permission. Without it there is no lawful send.
-  if (raw?.sms_consent !== true) {
-    return NextResponse.json(
-      { error: "Text permission is required before we can send a code" },
-      { status: 422 },
-    );
-  }
+  /* The code is one message the parent asked for on this screen, apart from the recurring-messages box
+     (17 Dec, the carriers' review: verification separate from consent; the box is optional). STOP still
+     refuses it in `sendSms`, and the per-phone and per-machine limits still apply. */
 
   const existingId =
     request.headers

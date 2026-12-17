@@ -5,7 +5,7 @@ import { quietHoursBlocks, type OutreachKind } from "@/lib/outreach-policy";
 import { planSegments } from "@/lib/sms-segments";
 import { cardFormat, richContentSid, richVariables, type RichKind } from "@/lib/sms-rich";
 import { createTyping, rcsSenderId, typingRequest } from "@/lib/rcs-typing";
-import { isOptedOut, marketIdForPhone, outreachAllowed, personMarketId, recordSend } from "@/lib/server/repo/outreach";
+import { hasMessagingConsent, isOptedOut, marketIdForPhone, outreachAllowed, personMarketId, recordSend } from "@/lib/server/repo/outreach";
 import {
   isSlackRelayEnabled,
   postToSlack,
@@ -54,6 +54,7 @@ export interface SendResult {
     | "opted_out"
     | "quiet_hours"
     | "frequency_cap"
+    | "no_consent"
     | "provider_error";
   /** Which contributor-protection rule refused it, when `frequency_cap` did. */
   policy_reason?: string;
@@ -460,6 +461,10 @@ async function sendSmsUntraced(input: SendInput): Promise<SendResult> {
   if (category === "outreach") {
     if (!input.personId) {
       return { sent: false, reason: "frequency_cap", policy_reason: "no_person" };
+    }
+    /* Somebody who joined on the web and left the SMS box empty (17 Dec, now possible) is asked nothing. */
+    if (!(await hasMessagingConsent(input.personId))) {
+      return { sent: false, reason: "no_consent" };
     }
     const verdict = await outreachAllowed(input.personId, input.outreachKind ?? "blast", {
       /* A retry is the same message, so the failed original must not count as
