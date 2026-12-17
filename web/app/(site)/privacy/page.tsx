@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 const SECTIONS = [
   { id: "collect", label: "Information we collect" },
   { id: "use", label: "How we use it" },
-  { id: "sms", label: "SMS consent" },
+  { id: "sms", label: "Messaging consent" },
   { id: "share", label: "What we share" },
   { id: "retention", label: "Retention and deletion" },
   { id: "choices", label: "Your choices" },
@@ -28,7 +28,7 @@ export default function PrivacyPage() {
   return (
     <DocShell
       title="Privacy policy"
-      effective="Effective July 1, 2026 · Pando Systems, Inc · Pasadena, California"
+      effective="Effective July 1, 2026 · Updated December 17, 2026 · Pando Systems, Inc · Pasadena, California"
       sections={SECTIONS}
     >
       <p>
@@ -79,15 +79,22 @@ export default function PrivacyPage() {
         <li>To keep the service safe, prevent abuse, and comply with law.</li>
       </ul>
 
-      <h2 id="sms">SMS consent and mobile information</h2>
+      {/* 17 Dec: the client's draft for the Twilio resubmission, verbatim — the carriers' recommended
+          sentence, which also names the aggregators and service providers the paragraph below uses
+          (the old "not shared with, or sold to, any third party" said otherwise). */}
+      <h2 id="sms">Mobile information and messaging consent</h2>
       <div className="my-3.5 rounded-xl border border-gold-line bg-gold-wash px-5 py-4">
-        <p className="mb-0!">
+        <p>
           <strong>
-            No mobile information will be shared with third parties or affiliates
-            for marketing or promotional purposes.
-          </strong>{" "}
-          Text messaging originator opt-in data and consent are not shared with, or
-          sold to, any third party.
+            Pando does not sell, rent or share mobile phone numbers, text messaging
+            opt-in data or consent with third parties or affiliates for marketing or
+            promotional purposes.
+          </strong>
+        </p>
+        <p className="mb-0!">
+          Text messaging opt-in data and consent will not be shared with third
+          parties, excluding messaging aggregators and service providers solely to
+          the extent necessary to deliver and support our messaging services.
         </p>
       </div>
       <p>
